@@ -21,7 +21,7 @@ Entries under "Decided by the owner" are settled. Don't reverse one as part of a
 
 ## Implementation choices
 
-These were made while building issue #2 and weren't decided by the owner.
+These were made while building issues #2 and #3 and weren't decided by the owner.
 
 - **Resizing stays on.** Issue #2 asks for a resizable window, and long result lists need the space.
 - **The card turns, not the window.** macOS can't rotate a window, so `ContentView` draws the surface on a clear window and turns that. The shadow and close button can't turn, so they hide until it stops.
@@ -29,8 +29,12 @@ These were made while building issue #2 and weren't decided by the owner.
 - **The gear stays visible while files are processed.** The wireframe hides it there.
 - **Folder access is held until Clear.** Dragging a result to another app needs access to the folder it's in.
 - **The progress bar is recreated when it gets its first value.** A reused bar kept its indeterminate animation.
-- **Results are named `<name>-sample.pdf`.** They're copies of the sample PDF until issue #3 adds real compression.
+- **An unfinished copy is a hidden file in the output folder.** Publishing it is then a rename on the same disk, so a half-written PDF never gets a result's name. The next batch removes any that a crash or quit left behind.
+- **A page can have up to 16 × 1024 × 1024 pixels.** A round 16 million would reject a 1920 × 1080 pt slide at High Quality. A larger page pauses the batch and offers Low Size.
+- **The recovery button is Replace PDF… when Low Size wouldn't help.** That happens after Low Size fails, or when Custom is already at or below it.
+- **Each result shows its size before and after.** This follows the blueprint.
+- **Annotations and form entries aren't copied.** Core Graphics draws only the page itself. The blueprint accepts this for the first version.
 
 ## Open question
 
-The blueprint warns people on the first screen that compressed copies lose searchable and selectable text. The app doesn't show this yet, because results are still sample PDFs. Ask the owner where the warning belongs when issue #3 adds real compression.
+The blueprint warns people on the first screen that compressed copies lose searchable and selectable text. Links, form entries and annotations are lost too. On 16 December 2026 the owner chose to add no warning yet. Ask again before the first release.
