@@ -5,6 +5,7 @@
 EGM artifact directory: egm
 
 - Read [ai-knowledge/README.md](ai-knowledge/README.md) first for macOS development. Use local notes and references before searching the web. Verify gaps and version-sensitive details against Apple documentation.
+- Read [docs/decisions.md](docs/decisions.md) before changing or reviewing the UI, window, or minimum macOS version. Its entries are settled and override the blueprint, the design draft, and issue text. Ask the owner before reversing one.
 - Use [ai-planing/index.html](ai-planing/index.html) for product decisions, the interactive wireframe, and design references. Keep planning files outside Xcode app targets.
 
 ## Agent skills

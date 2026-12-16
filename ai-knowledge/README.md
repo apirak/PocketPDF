@@ -6,7 +6,7 @@ Start with the [product blueprint](../ai-planing/index.html) for agreed behavior
 
 On this Mac, Xcode 27.3 and the macOS SDK are installed. The first-launch check still reports setup pending as of 16 December 2026. Open Xcode and complete any prompts it presents before creating the project. [Apple's Xcode components guide](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components)
 
-Create a `macOS → App` project named `PocketPdf` with SwiftUI and Swift. Use the workspace root as the save location and keep the generated project beside `ai-planing/`, `ai-knowledge/`, and `egm/`. Set the app target's minimum deployment version to macOS 13.0, as specified in the blueprint. Run the starter app on **My Mac** to verify the target before integrating PDF handling. [Apple's project setup guide](https://developer.apple.com/documentation/xcode/creating-an-xcode-project-for-an-app) · [Xcode deployment targets](https://developer.apple.com/xcode/system-requirements/)
+Create a `macOS → App` project named `PocketPdf` with SwiftUI and Swift. Use the workspace root as the save location and keep the generated project beside `ai-planing/`, `ai-knowledge/`, and `egm/`. Set the app target's minimum deployment version to macOS 26.0, as specified in the blueprint. Run the starter app on **My Mac** to verify the target before integrating PDF handling. [Apple's project setup guide](https://developer.apple.com/documentation/xcode/creating-an-xcode-project-for-an-app) · [Xcode deployment targets](https://developer.apple.com/xcode/system-requirements/)
 
 ## macOS design references
 
