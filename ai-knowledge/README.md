@@ -14,7 +14,7 @@ The installed Apple Design skill includes local HIG notes for [designing for mac
 
 ## PocketPdf integration notes
 
-- The [SwiftUI Settings example](../ai-planing/PocketPdfSettings.swift) shows the planned quality presets and destination picker. Attach the production settings view using SwiftUI's `Settings` scene.
+- The [SwiftUI Settings example](../ai-planing/PocketPdfSettings.swift) shows the planned quality presets and destination picker. In the app, Settings is the back of the main window, not a separate `Settings` scene. See [the decisions](../docs/decisions.md).
 - For a user-selected output folder, retain a security-scoped bookmark if access must persist across launches. When using a resolved security-scoped URL, pair a successful `startAccessingSecurityScopedResource()` with `stopAccessingSecurityScopedResource()`. [Apple's App Sandbox file-access guide](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)
 - For **Show in Finder**, pass the completed output URLs to `NSWorkspace.shared.activateFileViewerSelecting(_:)`. [AppKit reference](https://developer.apple.com/documentation/appkit/nsworkspace/activatefileviewerselecting(_:))
 - The blueprint's compression flow uses Core Graphics to render one page at a time and Image I/O to encode JPEGs. Open the rebuilt PDF and verify page count and file size before presenting it as a result.

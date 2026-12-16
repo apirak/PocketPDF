@@ -118,6 +118,23 @@ import XCTest
         XCTAssertEqual(batch.results.map(\.lastPathComponent), ["a-sample.pdf", "a-sample (2).pdf"])
     }
 
+    func testOutputFolderInTheTrashIsUnavailable() throws {
+        let defaults = UserDefaults.standard
+        let saved = [OutputFolder.bookmarkKey, OutputFolder.nameKey].map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in saved { defaults.set(value, forKey: key) } }
+
+        try OutputFolder.save(output)
+        let opened = try OutputFolder.open()
+        opened.stopAccessingSecurityScopedResource()
+        XCTAssertEqual(opened.lastPathComponent, "out")
+
+        let trash = root.appendingPathComponent(".Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let trashed = trash.appendingPathComponent("out")
+        try FileManager.default.moveItem(at: output, to: trashed)
+        XCTAssertThrowsError(try OutputFolder.open())
+    }
+
     private func makeBatch(stepDuration: Duration = .milliseconds(1)) -> Batch {
         Batch(openFolder: { [output] in output! }, stepDuration: stepDuration)
     }

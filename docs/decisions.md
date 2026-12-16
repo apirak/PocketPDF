@@ -1,6 +1,8 @@
 # PocketPDF decisions
 
-Settled product decisions. Where this file disagrees with the [blueprint](../ai-planing/index.html), the [design draft](../egm/design_draft.md), an issue, or general macOS guidance, this file wins. Don't reverse an entry as part of a review or cleanup. Ask the owner first, then update the entry.
+Where this file disagrees with the [blueprint](../ai-planing/index.html), the [design draft](../egm/design_draft.md), the [development notes](../ai-knowledge/README.md), an issue, or general macOS guidance, this file wins.
+
+Entries under "Decided by the owner" are settled. Don't reverse one as part of a review or cleanup. Ask the owner first, then update the entry. Entries under "Implementation choices" can change for a good reason.
 
 ## Decided by the owner on 16 December 2026
 
@@ -9,17 +11,17 @@ Settled product decisions. Where this file disagrees with the [blueprint](../ai-
 | The minimum version is macOS 26.0. | Supporting older versions isn't needed. | Ventura 13 in the original blueprint |
 | The first screen holds only the drop area and the Settings gear. | The app should look as clean as possible. | Quality picker, footer and buttons on the first screen |
 | **Choose PDFs…** is a text-style button inside the drop area. | Same reason. | Button in the footer |
-| Compression quality is chosen only in Settings. | Same reason. | Second picker on the first screen |
+| The quality preset is chosen only in Settings. | Same reason. The **Try Low Size** button stays: it retries the current batch and doesn't change the preset. | Second picker on the first screen |
 | The Settings gear is at the top right of the window. | It matches the wireframe, despite Apple's advice against Settings buttons in toolbars. | |
 | Settings is the back of the main window. The gear or ⌘, turns the whole window over in 3D. | The window should feel like one card. | Separate window from SwiftUI's `Settings` scene |
 | The window grows on the Settings side so nothing scrolls, then returns to its earlier height. | | |
 | The window has a close button only. It can't minimize or go full screen. | Modeled on the Keystroke Pro welcome window. | Standard three window buttons |
-| The window doesn't show the app name yet. | | Centered title in the wireframe |
+| The window doesn't show the app name. | Don't add it until the owner asks. | Centered title in the wireframe |
 | The background runs unbroken to the top edge, with no title bar divider. | | |
 
 ## Implementation choices
 
-These were made while building issue #2 and weren't decided by the owner. Change them if there's a reason to, but know why they exist.
+These were made while building issue #2 and weren't decided by the owner.
 
 - **Resizing stays on.** Issue #2 asks for a resizable window, and long result lists need the space.
 - **The card turns, not the window.** macOS can't rotate a window, so `ContentView` draws the surface on a clear window and turns that. The shadow and close button can't turn, so they hide until it stops.
@@ -28,3 +30,7 @@ These were made while building issue #2 and weren't decided by the owner. Change
 - **Folder access is held until Clear.** Dragging a result to another app needs access to the folder it's in.
 - **The progress bar is recreated when it gets its first value.** A reused bar kept its indeterminate animation.
 - **Results are named `<name>-sample.pdf`.** They're copies of the sample PDF until issue #3 adds real compression.
+
+## Open question
+
+The blueprint warns people on the first screen that compressed copies lose searchable and selectable text. The app doesn't show this yet, because results are still sample PDFs. Ask the owner where the warning belongs when issue #3 adds real compression.

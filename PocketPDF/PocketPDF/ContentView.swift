@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var window: NSWindow?
     /// The height to return to after Settings closes.
     @State private var mainHeight: CGFloat?
+    /// How far the window moved up to fit the Settings side above the bottom of the screen.
+    @State private var lift: CGFloat = 0
     @State private var turn: CardTurn?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -109,7 +111,14 @@ struct ContentView: View {
 
     private func setHeight(_ height: CGFloat, of window: NSWindow) {
         var frame = window.frame
-        frame.origin.y = max(frame.maxY - height, window.screen?.visibleFrame.minY ?? -.infinity)
+        let y = frame.maxY - height
+        if height < frame.height {
+            frame.origin.y = y - lift
+            lift = 0
+        } else if height > frame.height {
+            frame.origin.y = max(y, window.screen?.visibleFrame.minY ?? y)
+            lift = frame.origin.y - y
+        }
         frame.size.height = height
         window.setFrame(frame, display: true)
     }
@@ -176,7 +185,8 @@ struct ContentView: View {
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(\.isFileURL)
-            guard batch.canStart, !files.isEmpty else { return false }
+            // Disabling the hidden side doesn't stop it from accepting drops.
+            guard !showsSettings, batch.canStart, !files.isEmpty else { return false }
             isDropTarget = false
             batch.start(files)
             return true

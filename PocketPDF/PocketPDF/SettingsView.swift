@@ -35,6 +35,8 @@ enum OutputFolder {
         }
         var isStale = false
         let url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale)
+        // The bookmark follows a folder into the Trash, where results would be lost.
+        guard !url.pathComponents.contains(where: { $0 == ".Trash" || $0 == ".Trashes" }) else { throw CocoaError(.fileNoSuchFile) }
         guard url.startAccessingSecurityScopedResource() else { throw CocoaError(.fileWriteNoPermission) }
         if isStale { try? save(url) }
         return url
