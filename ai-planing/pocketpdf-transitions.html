@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketPDF · Transition prototype</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg-grouped: #f5f6f3;
+  --board: #e8eeeb;
+  --bg-cell: #fafaf9;
+  --surface: #ffffff;
+  --control: #eef0ed;
+  --hover: #e1e7e2;
+  --tint: #e1f2ea;
+  --label: #18231e;
+  --label-2: #48564f;
+  --accent-text: #146349;
+  --action: #125a42;
+  --action-hover: #0d4935;
+  --action-label: #ffffff;
+  --line: #cbd4ce;
+  --dash: #798c81;
+  --mint: #358f72;
+  --ease: cubic-bezier(.32,.72,0,1);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-grouped: #141a17;
+    --board: #1d2923;
+    --bg-cell: #252c28;
+    --surface: #303934;
+    --control: #303934;
+    --hover: #3a4840;
+    --tint: #29433a;
+    --label: #f1f6f2;
+    --label-2: #bbc9bf;
+    --accent-text: #9de4c5;
+    --action: #a5e1c7;
+    --action-hover: #b5ead4;
+    --action-label: #13271f;
+    --line: #414f47;
+    --dash: #849b8d;
+    --mint: #79cdb0;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-grouped); color: var(--label); }
+main { width: min(72rem, 100% - 3rem); margin: 0 auto; padding: clamp(2rem, 7vw, 5rem) 0 2.5rem; }
+p, h1, h2, h3 { margin: 0; }
+button, input { font: inherit; }
+button { color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible + span { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.eyebrow { font-size: .75rem; letter-spacing: .15em; text-transform: uppercase; font-weight: 750; color: var(--accent-text); }
+h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); line-height: 1; letter-spacing: -.065em; margin: .85rem 0 1rem; }
+.intro { color: var(--label-2); line-height: 1.65; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem); gap: 1.1rem; margin-top: 2rem; align-items: start; }
+.demo, aside { border: 1px solid var(--line); border-radius: 1.25rem; overflow: hidden; background: var(--surface); }
+.board { min-height: 27rem; padding: clamp(.65rem, 3vw, 2rem); display: grid; place-items: center; background: var(--board); }
+.window { width: min(100%, 30rem); height: 21.75rem; position: relative; border: 1px solid var(--line); border-radius: 1rem; background: var(--bg-cell); box-shadow: 0 12px 28px #10251b17; }
+.chrome { position: absolute; inset: 0 0 auto; height: 2.4rem; display: flex; justify-content: space-between; align-items: center; padding: 0 .88rem; color: var(--label-2); }
+.close { width: .72rem; aspect-ratio: 1; border-radius: 50%; background: #ed635b; }
+.gear { font-size: 1.3rem; line-height: 1; }
+.window-content { position: absolute; inset: 2.45rem .9rem .9rem; }
+.drop-zone { height: 100%; display: grid; align-content: center; justify-items: center; text-align: center; border: 1.5px dashed var(--dash); border-radius: .75rem; position: relative; padding: .5rem; }
+.drop-zone.hot { background: var(--tint); border-color: var(--accent-text); }
+.drop-zone strong { font-size: 1.22rem; letter-spacing: -.025em; margin-top: .55rem; }
+.folder { display: grid; justify-items: center; color: var(--mint); gap: .2rem; }
+.folder-arrow { font-size: 1.75rem; line-height: 1; font-weight: 650; }
+.folder-shape { width: 3.4rem; height: 2.1rem; border-radius: .22rem .38rem .38rem .38rem; background: currentColor; position: relative; }
+.folder-shape::before { content: ""; position: absolute; left: 0; top: -.3rem; width: 1.42rem; height: .58rem; border-radius: .25rem .42rem 0 0; background: currentColor; }
+.drop-zone.hot .folder-arrow { transform: translateY(.15rem); }
+.link { background: none; border: 0; color: var(--accent-text); font-size: .875rem; font-weight: 650; min-height: 2rem; border-radius: .35rem; }
+.link:hover { text-decoration: underline; }
+.file-message { position: absolute; inset: auto .5rem .5rem; font-size: .75rem; color: var(--label-2); }
+.batch { display: grid; grid-template-rows: auto 1fr auto; gap: .7rem; height: 100%; }
+.status-head { min-height: 4.7rem; display: grid; align-content: start; gap: .43rem; }
+.status-line { display: flex; align-items: center; gap: .5rem; font-size: .8rem; }
+.status-line strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { margin-left: auto; white-space: nowrap; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.detail { font-size: .74rem; color: var(--label-2); }
+.track { height: .25rem; border-radius: 1rem; background: var(--hover); overflow: hidden; }
+.fill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: var(--mint); border-radius: 1rem; }
+.results-section { min-height: 0; display: grid; grid-template-rows: auto 1fr; gap: .5rem; }
+.results-heading { font-size: .74rem; font-weight: 650; color: var(--label-2); }
+.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(7rem, 100%), 1fr)); gap: .5rem; align-content: start; overflow: auto; padding: .08rem; }
+.empty-results { color: var(--label-2); font-size: .75rem; margin: .5rem 0; grid-column: 1 / -1; }
+.tile { margin: 0; min-width: 0; display: grid; justify-items: center; gap: .18rem; text-align: center; padding: .48rem .35rem; border: 1px solid var(--line); border-radius: .68rem; background: var(--surface); }
+.file-icon { display: grid; place-items: center; width: 1.9rem; height: 2.3rem; color: var(--accent-text); background: var(--tint); border: 1px solid var(--mint); border-radius: .27rem .62rem .27rem .27rem; font-size: .59rem; font-weight: 800; flex: none; }
+.file-icon.small { width: 1.48rem; height: 1.7rem; font-size: .49rem; }
+.file-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; overflow: hidden; font-size: .73rem; font-weight: 650; width: 100%; }
+.file-size, .saved { font-size: .69rem; color: var(--label-2); }
+.saved { color: var(--accent-text); font-weight: 650; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid var(--line); padding-top: .55rem; min-height: 2.25rem; }
+.controls { padding: .9rem 1rem; display: flex; gap: .8rem; flex-wrap: wrap; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; font-weight: 650; border: 1px solid var(--line); border-radius: .55rem; background: var(--control); padding: .35rem .72rem; min-height: 2rem; font-size: .78rem; }
+.button:hover { background: var(--hover); }
+.button.primary { border-color: transparent; background: var(--action); color: var(--action-label); }
+.button.primary:hover { background: var(--action-hover); }
+.play { min-height: 2.6rem; padding-inline: .9rem; font-size: .875rem; }
+.play-icon { font-size: .72rem; }
+.speed { display: inline-flex; align-items: center; gap: .4rem; color: var(--label-2); font-size: .8rem; min-height: 2rem; cursor: pointer; }
+.speed input { accent-color: var(--action); }
+aside { padding: 1.05rem; }
+aside h2 { font-size: .95rem; margin-bottom: .75rem; }
+.segment { border: 0; padding: .2rem; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); background: var(--control); border-radius: .65rem; }
+.segment label { position: relative; cursor: pointer; text-align: center; color: var(--label-2); }
+.segment span { display: grid; align-content: center; min-height: 2rem; padding: .3rem .2rem; border: 1px solid transparent; border-radius: .48rem; font-size: .79rem; font-weight: 700; }
+.segment input:checked + span { background: var(--surface); border-color: var(--line); color: var(--label); }
+.mode-note { color: var(--label-2); font-size: .8rem; line-height: 1.6; margin: .65rem 0 1rem; min-height: 3.9em; }
+.steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.steps li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .55rem; padding: .72rem 0; }
+.steps li + li { border-top: 1px solid var(--line); }
+.marker { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--control); color: var(--label-2); font-size: .72rem; font-weight: 700; }
+.steps li[aria-current="step"] .marker { background: var(--action); color: var(--action-label); }
+.steps h3 { font-size: .84rem; line-height: 1.5rem; }
+.steps p { color: var(--label-2); font-size: .765rem; line-height: 1.53; }
+.note { margin-top: .8rem; color: var(--label-2); font-size: .77rem; line-height: 1.6; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.departure, .traveler { position: absolute; pointer-events: none; z-index: 2; }
+.departure { inset: 0; }
+.traveler { z-index: 3; margin: 0; transform-origin: top left; }
+@media (max-width: 48rem) {
+  .workspace { grid-template-columns: 1fr; }
+  .board { min-height: 24rem; }
+  aside { grid-row: 1; }
+  .steps { display: none; }
+  .mode-note { margin-bottom: 0; min-height: 0; }
+}
+@media (max-width: 28rem) {
+  main { width: calc(100% - 1.35rem); }
+  .board { min-height: 23rem; }
+  .window-content { inset-inline: .65rem; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">PocketPDF / Transition prototype</p>
+    <h1>จาก Drop ถึง Clear</h1>
+    <p class="intro">ลองดูว่าไฟล์ไปรออยู่ตรงไหน เสร็จทีละไฟล์อย่างไร และเมื่อไหร่ที่หน้าต่างพร้อมรับชุดใหม่</p>
+  </header>
+
+  <div class="workspace">
+    <section class="demo" aria-label="หน้าต่าง PocketPDF จำลอง">
+      <div class="board">
+        <div class="window">
+          <div class="chrome" aria-hidden="true"><span class="close"></span><span class="gear">⚙</span></div>
+          <div class="window-content" id="preview" lang="en">
+            <div id="drop" class="drop-zone">
+              <div id="folder" class="folder" aria-hidden="true"><span class="folder-arrow">↓</span><span class="folder-shape"></span></div>
+              <strong id="drop-label">Drop PDFs here</strong>
+              <button type="button" class="link" id="choose">Choose PDFs…</button>
+              <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>
+              <p class="file-message" id="file-message"></p>
+            </div>
+            <div id="batch" class="batch" hidden>
+              <div class="status-head" id="status-head">
+                <div class="status-line">
+                  <span class="file-icon small" id="active-icon" aria-hidden="true">PDF</span>
+                  <strong id="task"></strong>
+                  <span class="count" id="count"></span>
+                </div>
+                <div class="track" id="track" role="progressbar" aria-label="File compression" aria-valuemin="0" aria-valuemax="100"><div class="fill" id="fill"></div></div>
+                <p class="detail" id="detail"></p>
+              </div>
+              <section class="results-section" aria-labelledby="results-heading">
+                <h2 class="results-heading" id="results-heading">Finished PDFs</h2>
+                <div class="results" id="results"></div>
+              </section>
+              <div class="footer">
+                <span class="detail" id="footer-label">Balanced</span>
+                <button class="button" type="button" id="finder" hidden>Show in Finder</button>
+                <button class="button" type="button" id="clear">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="button primary play" type="button" id="play"><span class="play-icon" aria-hidden="true">▶</span><span id="play-label">ลองวาง PDF ตัวอย่าง</span></button>
+        <label class="speed"><input type="checkbox" id="slow" checked> เล่นช้า 0.5×</label>
+      </div>
+    </section>
+
+    <aside>
+      <h2>เปรียบเทียบ Transition</h2>
+      <fieldset class="segment">
+        <legend class="sr-only">รูปแบบ Transition</legend>
+        <label><input class="sr-only" type="radio" name="motion" value="track" checked><span>A · ตามไฟล์</span></label>
+        <label><input class="sr-only" type="radio" name="motion" value="fade"><span>B · เฟดสั้น</span></label>
+      </fieldset>
+      <p class="mode-note" id="mode-note">ไอคอนจากจุดวางไปยังแถบย่อ พอเสร็จจะเคลื่อนไปลงช่องผลลัพธ์ให้สายตาตามได้</p>
+      <ol class="steps">
+        <li><span class="marker" aria-hidden="true">1</span><div><h3>รับไฟล์แล้ว</h3><p>ชื่อไฟล์กับแถบความคืบหน้าขึ้นทันทีที่ปล่อย</p></div></li>
+        <li><span class="marker" aria-hidden="true">2</span><div><h3>พร้อมใช้ทีละไฟล์</h3><p>เห็นตำแหน่งไฟล์ที่เสร็จและขนาดก่อน–หลัง ระหว่างที่ไฟล์ถัดไปกำลังย่อ</p></div></li>
+        <li><span class="marker" aria-hidden="true">3</span><div><h3>พร้อมรับชุดใหม่</h3><p>กด Clear แล้วรายการจางออก กรอบวางไฟล์กลับมา</p></div></li>
+      </ol>
+    </aside>
+  </div>
+  <p class="note" id="note">วาง PDF ของคุณได้ด้วย เดโมใช้ชื่อและขนาดไฟล์เพื่อจำลองผลการย่อ</p>
+  <p id="announcement" class="sr-only" role="status" lang="en"></p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const preview = $('preview');
+const drop = $('drop');
+const batch = $('batch');
+const results = $('results');
+const fill = $('fill');
+const activeIcon = $('active-icon');
+const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const steps = [...document.querySelectorAll('.steps li')];
+const examples = [
+  { name: 'Studio brief.pdf', size: 8400000, pages: 12 },
+  { name: 'Portfolio.pdf', size: 16200000, pages: 18 },
+  { name: 'Invoice 024.pdf', size: 3100000, pages: 6 }
+];
+
+let mode = 'track';
+let state = 'idle';
+let generation = 0;
+let frame;
+let animations = [];
+const iconHandoffs = new Set();
+let restoreFocus = false;
+
+function step(number) {
+  steps.forEach((item, index) => {
+    if (index === number - 1) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  });
+}
+
+function announce(message) {
+  $('announcement').textContent = message;
+}
+
+function animation(element, keyframes, duration) {
+  if (systemMotion.matches) return null;
+  const effect = element.animate(keyframes, {
+    duration: duration * ($('slow').checked ? 2 : 1),
+    easing: 'cubic-bezier(.32,.72,0,1)'
+  });
+  animations.push(effect);
+  effect.finished.catch(() => {}).finally(() => {
+    animations = animations.filter(current => current !== effect);
+  });
+  return effect;
+}
+
+function fade(element, duration = 170) {
+  animation(element, [{ opacity: .18 }, { opacity: 1 }], duration);
+}
+
+function fly(from, target, duration) {
+  if (systemMotion.matches || !target) return;
+  const origin = preview.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  if (!to.width || !to.height) return;
+
+  const token = target.cloneNode(true);
+  token.removeAttribute('id');
+  token.classList.add('traveler');
+  token.setAttribute('aria-hidden', 'true');
+  const scale = Math.min(1.2, from.width / to.width);
+  token.style.left = (to.left - origin.left) + 'px';
+  token.style.top = (to.top - origin.top) + 'px';
+  target.style.visibility = 'hidden';
+  preview.append(token);
+  const dx = from.left + from.width / 2 - to.left - to.width * scale / 2;
+  const dy = from.top + from.height / 2 - to.top - to.height * scale / 2;
+  const travel = animation(token, [
+    { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+    { transform: 'translate(0, 0) scale(1)' }
+  ], duration);
+  function revealDestination() {
+    if (!iconHandoffs.delete(revealDestination)) return;
+    token.remove();
+    target.style.visibility = '';
+  }
+  iconHandoffs.add(revealDestination);
+  travel.finished.then(revealDestination, revealDestination);
+}
+
+function cancelAnimations() {
+  animations.forEach(effect => effect.cancel());
+  animations = [];
+  iconHandoffs.forEach(reveal => reveal());
+  preview.querySelectorAll('.departure').forEach(element => element.remove());
+}
+
+function stop() {
+  generation++;
+  cancelAnimationFrame(frame);
+  cancelAnimations();
+}
+
+function highlightDrop(hot) {
+  drop.classList.toggle('hot', hot);
+  $('drop-label').textContent = hot ? 'Release to compress' : 'Drop PDFs here';
+}
+
+function sizeLabel(bytes) {
+  if (bytes >= 1000000) return (bytes / 1000000).toFixed(1) + ' MB';
+  if (bytes >= 1000) return (bytes / 1000).toFixed(1) + ' KB';
+  return bytes + ' B';
+}
+
+function addResult(file) {
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  const icon = document.createElement('span');
+  icon.className = 'file-icon';
+  icon.textContent = 'PDF';
+  icon.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'file-name';
+  name.title = name.textContent = file.name.replace(/\.pdf$/i, '') + ' compressed.pdf';
+  const sizes = document.createElement('span');
+  sizes.className = 'file-size';
+  sizes.textContent = sizeLabel(file.size) + ' → ' + sizeLabel(Math.round(file.size * .29));
+  const saved = document.createElement('span');
+  saved.className = 'saved';
+  saved.textContent = '✓ Ready';
+  tile.append(icon, name, sizes, saved);
+  results.querySelector('.empty-results')?.remove();
+  results.append(tile);
+  const visible = results.getBoundingClientRect();
+  const tileRect = tile.getBoundingClientRect();
+  if (tileRect.bottom > visible.bottom) results.scrollTop += tileRect.bottom - visible.bottom;
+  return { tile, icon };
+}
+
+function reset() {
+  const wasDone = state === 'done';
+  const focusChoose = restoreFocus || document.activeElement === $('clear') || document.activeElement === $('finder');
+  stop();
+  state = 'idle';
+  restoreFocus = false;
+  let departure;
+  if (wasDone && !systemMotion.matches) {
+    departure = batch.cloneNode(true);
+    departure.classList.add('departure');
+    departure.inert = true;
+    departure.setAttribute('aria-hidden', 'true');
+    departure.removeAttribute('id');
+    departure.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+    preview.append(departure);
+  }
+  batch.hidden = true;
+  drop.hidden = false;
+  highlightDrop(false);
+  $('file-message').textContent = '';
+  step(wasDone ? 3 : 0);
+  if (departure) {
+    const leave = animation(departure, [{ opacity: 1 }, { opacity: 0 }], 135);
+    leave.finished.catch(() => {}).finally(() => departure.remove());
+    animation(drop, [{ opacity: .12 }, { opacity: .12, offset: .23 }, { opacity: 1 }], mode === 'track' ? 260 : 190);
+  }
+  if (focusChoose) $('choose').focus({ preventScroll: true });
+  announce(wasDone ? 'List cleared. Saved PDFs are kept. Ready for a new batch.' : 'Compression preview canceled.');
+}
+
+function finishBatch(fileCount) {
+  state = 'done';
+  $('task').textContent = fileCount === 1 ? '1 PDF ready' : fileCount + ' PDFs ready';
+  $('count').textContent = '';
+  $('detail').textContent = 'Saved to Downloads';
+  $('track').hidden = true;
+  activeIcon.hidden = true;
+  $('finder').hidden = false;
+  $('footer-label').hidden = true;
+  $('clear').textContent = 'Clear';
+  $('clear').classList.add('primary');
+  announce($('task').textContent + '. Saved to Downloads in this preview.');
+}
+
+function compress(files, index, run) {
+  const file = files[index];
+  const last = index + 1 === files.length;
+  $('task').textContent = 'Compressing ' + file.name;
+  $('task').title = file.name;
+  $('count').textContent = 'File ' + (index + 1) + ' of ' + files.length;
+  const duration = (1750 + index % 3 * 180) * ($('slow').checked ? 2 : 1);
+  const start = performance.now();
+
+  function tick(now) {
+    if (run !== generation) return;
+    const progress = Math.min(1, Math.max(0, (now - start) / duration));
+    const pages = Math.floor(progress * file.pages);
+    const label = pages + ' / ' + file.pages + ' pages';
+    fill.style.transform = 'scaleX(' + progress + ')';
+    $('track').setAttribute('aria-valuenow', Math.floor(progress * 100));
+    if ($('detail').textContent !== label) $('detail').textContent = label;
+
+    if (progress < 1) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+
+    const from = activeIcon.getBoundingClientRect();
+    const result = addResult(file);
+    step(2);
+    if (mode === 'track') fly(from, result.icon, 330);
+    fade(result.tile, mode === 'track' ? 210 : 190);
+
+    if (last) {
+      finishBatch(files.length);
+    } else {
+      compress(files, index + 1, run);
+      announce(file.name + ' ready. Now compressing ' + files[index + 1].name + '.');
+    }
+  }
+  tick(start);
+}
+
+function start(files, from) {
+  restoreFocus = document.activeElement === $('choose') || document.activeElement === $('clear') || document.activeElement === $('finder');
+  stop();
+  state = 'busy';
+  drop.hidden = true;
+  batch.hidden = false;
+  highlightDrop(false);
+  $('file-message').textContent = '';
+  results.innerHTML = '<p class="empty-results">Finished files appear here.</p>';
+  results.scrollTop = 0;
+  activeIcon.hidden = false;
+  $('track').hidden = false;
+  $('footer-label').hidden = false;
+  $('finder').hidden = true;
+  $('clear').textContent = 'Cancel';
+  $('clear').classList.remove('primary');
+  $('play-label').textContent = 'เล่นตัวอย่างอีกครั้ง';
+  step(1);
+  if (restoreFocus) $('clear').focus({ preventScroll: true });
+  compress(files, 0, generation);
+  announce(files.length + ' PDF' + (files.length === 1 ? '' : 's') + ' received. Compressing ' + files[0].name + '.');
+  fade(batch, mode === 'track' ? 170 : 210);
+  if (mode === 'track') fly(from, activeIcon, 310);
+}
+
+function receiptOrigin() {
+  if (!drop.hidden) return $('folder').getBoundingClientRect();
+  const { left, top, width } = preview.getBoundingClientRect();
+  return { left: left + width / 2 - 17, top: top + 75, width: 34, height: 34 };
+}
+
+function startFromFiles(list, from) {
+  const files = [...list].filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
+  if (!files.length) {
+    $('file-message').textContent = 'Choose or drop a PDF file.';
+    announce('Choose or drop a PDF file.');
+    return;
+  }
+  start(files.map((file, index) => ({ name: file.name, size: file.size, pages: 6 + index % 4 * 4 })), from);
+}
+
+$('choose').addEventListener('click', () => $('picker').click());
+$('picker').addEventListener('change', event => {
+  if (event.target.files.length) startFromFiles(event.target.files, receiptOrigin());
+  event.target.value = '';
+});
+$('play').addEventListener('click', () => start(examples, receiptOrigin()));
+$('clear').addEventListener('click', reset);
+$('finder').addEventListener('click', () => {
+  $('detail').textContent = 'Preview destination · Downloads';
+  announce('Preview destination: Downloads.');
+});
+document.querySelectorAll('input[name="motion"]').forEach(input => {
+  input.addEventListener('change', () => {
+    mode = input.value;
+    $('mode-note').textContent = mode === 'track'
+      ? 'ไอคอนจากจุดวางไปยังแถบย่อ พอเสร็จจะเคลื่อนไปลงช่องผลลัพธ์ให้สายตาตามได้'
+      : 'หน้าสถานะกับผลลัพธ์ค่อย ๆ ปรากฏตรงตำแหน่งจริง เหมาะกับการย่อหลายไฟล์ติดกัน';
+  });
+});
+systemMotion.addEventListener('change', () => {
+  if (systemMotion.matches) cancelAnimations();
+});
+
+document.addEventListener('dragover', event => {
+  if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+});
+document.addEventListener('drop', event => {
+  if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+});
+drop.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  const canAccept = [...event.dataTransfer.items].some(item => !item.type || item.type === 'application/pdf');
+  event.dataTransfer.dropEffect = canAccept ? 'copy' : 'none';
+  highlightDrop(canAccept);
+});
+drop.addEventListener('dragleave', event => {
+  if (!drop.contains(event.relatedTarget)) highlightDrop(false);
+});
+drop.addEventListener('drop', event => {
+  event.preventDefault();
+  highlightDrop(false);
+  if (state !== 'idle' || !event.dataTransfer.files.length) return;
+  startFromFiles(event.dataTransfer.files, { left: event.clientX - 14, top: event.clientY - 17, width: 28, height: 34 });
+});
+</script>
+</body>
+</html>
