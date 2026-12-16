@@ -1,5 +1,4 @@
 import SwiftUI
-import Playgrounds
 
 struct ContentView: View {
     private let samplePDF = Bundle.main.url(forResource: "PocketPDF-Sample", withExtension: "pdf")!
@@ -18,8 +17,4 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-}
-
-#Playground {
-    _ = 1 + 2
 }
