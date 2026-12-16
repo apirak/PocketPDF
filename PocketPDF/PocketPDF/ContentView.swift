@@ -56,7 +56,7 @@ struct ContentView: View {
             guard case .problem(let problem) = phase else { return }
             showsSettings = false
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-                .announcement: "\(problem.title), \(currentFile). \(problem.advice)",
+                .announcement: "\(problem.title), \(currentFile). \(problem.spokenAdvice)",
                 .priority: NSAccessibilityPriorityLevel.high.rawValue,
             ])
         }
@@ -197,8 +197,8 @@ struct ContentView: View {
         var fraction: Double?
         var pages = " "
         if case .compressing(let done, let pageCount) = batch.phase {
-            fraction = done
-            pages = "\(Int(done * Double(pageCount))) / \(pageCount) pages"
+            fraction = Double(done) / Double(pageCount)
+            pages = "\(done) / \(pageCount) pages"
         }
         let title = "\(batch.phase == .checking ? "Checking" : "Compressing") \(currentFile)"
         return VStack(alignment: .leading, spacing: 6) {
@@ -227,7 +227,7 @@ struct ContentView: View {
                 Spacer()
                 Text(currentFile).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(currentFile)
             }
-            Text(problem.advice).font(.callout).foregroundStyle(.secondary)
+            Text(problem.advice).font(.callout).foregroundStyle(.secondary).accessibilityLabel(problem.spokenAdvice)
         }
         .accessibilityElement(children: .combine)
     }
@@ -235,10 +235,12 @@ struct ContentView: View {
     private var resultList: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .top)], spacing: 12) {
-                ForEach(batch.results, id: \.self) { url in
+                ForEach(batch.results, id: \.url) { result in
+                    let url = result.url
                     VStack(spacing: 4) {
                         Image(nsImage: NSWorkspace.shared.icon(for: .pdf)).resizable().frame(width: 56, height: 56)
                         Text(url.lastPathComponent).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
+                        Text(result.sizes.summary).font(.callout).foregroundStyle(.secondary)
                     }
                     .padding(6)
                     .frame(maxWidth: .infinity)
@@ -246,7 +248,7 @@ struct ContentView: View {
                     .help(url.lastPathComponent)
                     .onDrag { NSItemProvider(object: url as NSURL) }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(url.lastPathComponent)
+                    .accessibilityLabel("\(url.lastPathComponent), \(result.sizes.spokenDescription)")
                     .accessibilityHint("Drag into another app to attach this PDF, or use Show in Finder")
                 }
             }
@@ -280,14 +282,28 @@ struct ContentView: View {
         }
     }
 
-    private func recoveryButton(_ problem: Batch.Problem) -> some View {
+    /// Custom can already be at or below Low Size.
+    private func lowSizeCanHelp(with problem: Batch.Problem) -> Bool {
+        let (current, low) = (batch.settings, Quality.lowSize.settings)
+        return current.dpi > low.dpi || (problem != .pageTooLarge && current.jpegQuality > low.jpegQuality)
+    }
+
+    private var replaceButton: some View {
+        Button("Replace PDF…") {
+            if let url = choosePDFs(multiple: false).first { batch.replaceFile(with: url) }
+        }
+    }
+
+    @ViewBuilder private func recoveryButton(_ problem: Batch.Problem) -> some View {
         switch problem {
         case .locked, .notPDF, .unreadable:
-            Button("Replace PDF…") {
-                if let url = choosePDFs(multiple: false).first { batch.replaceFile(with: url) }
+            replaceButton
+        case .originalSmaller, .pageTooLarge:
+            if lowSizeCanHelp(with: problem) {
+                Button("Try Low Size") { batch.retry(quality: .lowSize) }
+            } else {
+                replaceButton
             }
-        case .originalSmaller:
-            Button("Try Low Size") { batch.retry(quality: .lowSize) }
         case .diskFull:
             Button("Retry") { batch.retry() }
         }
@@ -344,15 +360,31 @@ private struct WindowReader: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {}
 }
 
+private nonisolated extension Batch.Sizes {
+    var summary: String {
+        "\(original.formatted(.byteCount(style: .file))) → \(copy.formatted(.byteCount(style: .file)))"
+    }
+
+    var spokenDescription: String {
+        "\(copy.formatted(.byteCount(style: .file))), original \(original.formatted(.byteCount(style: .file)))"
+    }
+}
+
 private extension Batch.Problem {
     var title: String {
         switch self {
         case .locked: "Password required"
         case .notPDF: "Not a PDF"
         case .unreadable: "Cannot read PDF"
+        case .pageTooLarge: "Page too large"
         case .originalSmaller: "Original is smaller"
         case .diskFull: "Disk full"
         }
+    }
+
+    /// Replaces the arrow between the sizes with words.
+    var spokenAdvice: String {
+        if case .originalSmaller(let sizes) = self { "Copy discarded. \(sizes.spokenDescription)" } else { advice }
     }
 
     var advice: String {
@@ -360,7 +392,8 @@ private extension Batch.Problem {
         case .locked: "Choose an unlocked copy"
         case .notPDF: "Select a PDF document"
         case .unreadable: "Select a valid copy"
-        case .originalSmaller: "Copy discarded. Try again with Low Size"
+        case .pageTooLarge: "Use a lower resolution or another PDF"
+        case .originalSmaller(let sizes): "\(sizes.summary) · Copy discarded"
         case .diskFull: "Free up space to continue"
         }
     }

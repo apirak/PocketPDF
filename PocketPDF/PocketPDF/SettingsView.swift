@@ -3,7 +3,15 @@ import SwiftUI
 enum Quality: Int, CaseIterable {
     case lowSize, balanced, high, custom
 
+    struct Settings: Equatable {
+        var dpi: Double
+        /// From 0 to 1.
+        var jpegQuality: Double
+    }
+
     static let key = "quality"
+    static let customDPIKey = "customDPI"
+    static let customJPEGKey = "customJPEG"
 
     static var current: Quality {
         UserDefaults.standard.object(forKey: key).flatMap { $0 as? Int }.flatMap(Quality.init) ?? .balanced
@@ -15,6 +23,19 @@ enum Quality: Int, CaseIterable {
         case .balanced: "Balanced"
         case .high: "High Quality"
         case .custom: "Custom"
+        }
+    }
+
+    var settings: Settings {
+        switch self {
+        case .lowSize: Settings(dpi: 96, jpegQuality: 0.55)
+        case .balanced: Settings(dpi: 144, jpegQuality: 0.75)
+        case .high: Settings(dpi: 200, jpegQuality: 0.88)
+        case .custom:
+            Settings(
+                dpi: UserDefaults.standard.object(forKey: Self.customDPIKey) as? Double ?? Self.balanced.settings.dpi,
+                jpegQuality: (UserDefaults.standard.object(forKey: Self.customJPEGKey) as? Double).map { $0 / 100 } ?? Self.balanced.settings.jpegQuality
+            )
         }
     }
 }
@@ -51,8 +72,8 @@ enum OutputFolder {
 
 struct SettingsView: View {
     @AppStorage(Quality.key) private var quality = Quality.balanced
-    @AppStorage("customDPI") private var dpi = 144.0
-    @AppStorage("customJPEG") private var jpeg = 75.0
+    @AppStorage(Quality.customDPIKey) private var dpi = 144.0
+    @AppStorage(Quality.customJPEGKey) private var jpeg = 75.0
     @AppStorage(OutputFolder.nameKey) private var folder = "Downloads"
     @State private var failed = false
 
@@ -63,14 +84,14 @@ struct SettingsView: View {
                     ForEach(Quality.allCases, id: \.self) { Text($0.name) }
                 }
                 switch quality {
-                case .lowSize: values(dpi: 96, jpeg: 55)
-                case .balanced: values(dpi: 144, jpeg: 75)
-                case .high: values(dpi: 200, jpeg: 88)
                 case .custom:
                     Slider(value: $dpi, in: 72...240) { Text("Resolution (\(Int(dpi)) DPI)") }
                         .accessibilityValue("\(Int(dpi)) DPI")
                     Slider(value: $jpeg, in: 30...95) { Text("JPEG quality (\(Int(jpeg))%)") }
                         .accessibilityValue("\(Int(jpeg))%")
+                default:
+                    LabeledContent("Resolution", value: "\(Int(quality.settings.dpi)) DPI")
+                    LabeledContent("JPEG quality", value: quality.settings.jpegQuality.formatted(.percent))
                 }
             }
             Section("Output") {
@@ -88,11 +109,6 @@ struct SettingsView: View {
         } message: {
             Text("Choose the folder again, or choose a different one.")
         }
-    }
-
-    @ViewBuilder private func values(dpi: Int, jpeg: Int) -> some View {
-        LabeledContent("Resolution", value: "\(dpi) DPI")
-        LabeledContent("JPEG quality", value: "\(jpeg)%")
     }
 
     private func chooseFolder() {

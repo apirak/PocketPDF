@@ -25,17 +25,6 @@ import SwiftUI
                 Button("Clear") { batch.clear() }
                     .disabled(batch.phase != .finished)
             }
-            #if DEBUG
-            CommandMenu("Simulate") {
-                Picker("Error on Last File", selection: $batch.simulatedError) {
-                    Text("None").tag(Batch.SimulatedError?.none)
-                    ForEach(Batch.SimulatedError.allCases, id: \.self) {
-                        Text($0.rawValue).tag(Optional($0))
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-            #endif
         }
     }
 }
