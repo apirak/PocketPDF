@@ -108,6 +108,8 @@ final class Batch: ObservableObject {
         phase = .checking
         task = Task {
             do {
+                // Cancel can arrive before this task takes its first step.
+                try Task.checkCancellation()
                 while index < files.count {
                     try await process(files[index])
                     index += 1

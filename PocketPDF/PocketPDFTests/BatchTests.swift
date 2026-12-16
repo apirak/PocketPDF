@@ -55,6 +55,18 @@ import XCTest
         XCTAssertEqual(try savedNames(), ["a-small.pdf"])
     }
 
+    func testCancelRightAfterSkipStaysFinished() async throws {
+        let broken = root.appendingPathComponent("broken.pdf")
+        try Data("hi".utf8).write(to: broken)
+        batch.start([try pdf("a.pdf"), broken, try pdf("b.pdf")])
+        await wait { self.batch.phase == .problem(.unreadable) }
+        batch.skipFile()
+        batch.stop()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(batch.phase, .finished)
+        XCTAssertEqual(try savedNames(), ["a-small.pdf"])
+    }
+
     func testStartRemovesFilesLeftByAnInterruptedRun() async throws {
         try Data("half".utf8).write(to: output.appendingPathComponent(".PocketPDF-partial-old"))
         try Data().write(to: output.appendingPathComponent(".other"))
@@ -87,7 +99,7 @@ import XCTest
 
     func testDiscardsACopyThatIsNotSmaller() async throws {
         let input = try write("plain.pdf", pages: 1) { $0.fill(CGRect(x: 10, y: 10, width: 50, height: 50)) }
-        batch.start([try pdf("a.pdf"), input])
+        batch.start([try pdf("a.pdf"), input], quality: .balanced)
         await wait { if case .problem(.originalSmaller) = self.batch.phase { true } else { false } }
         guard case .problem(.originalSmaller(let sizes)) = batch.phase else { return }
         XCTAssertEqual(sizes.original, try Data(contentsOf: input).count)
