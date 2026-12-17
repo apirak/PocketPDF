@@ -29,8 +29,8 @@ Entries under "Decided by the owner" are settled. Don't reverse one as part of a
 | The card has a moving card background: a tunnel of thin lines with light that flows toward the center. | The owner asked for it. It replaces "as clean as possible" only for the background. | Plain window background |
 | The card background uses the system teal and mint colors. In light mode it draws dark lines, and in dark mode it glows. | The colors match the app icon and the drop area, and follow the platform. | The blue of the web component it's ported from |
 | The card background is at full strength only while the app waits for files. It dims behind progress and results. It nearly stops while files are processed, eases to a stop behind the results, and eases back to full speed after Clear. | Text and file sizes must stay easy to read. | |
-| The card's surface is clear Liquid Glass under the window background color at 95% opacity. | The owner tuned it in the app. | Opaque window background color |
-| Settings opens in its own window, from the gear or ⌘,. It's SwiftUI's `Settings` scene. | With the glass surface, the 3D turn of the card didn't look tidy. | Settings on the back of the main window, with a 3D turn |
+| The card's surface is the window background color at 98% opacity, without Liquid Glass. | The owner tuned it in the app. Glass draws a bright line on the top and bottom edges that can't be turned off. | Opaque window background color, then clear Liquid Glass under a 95% wash |
+| Settings opens in its own window, from the gear or ⌘,. It's SwiftUI's `Settings` scene. | The 3D turn of the card didn't look tidy. | Settings on the back of the main window, with a 3D turn |
 | The card background leans toward the pointer. A click doesn't make it flash. | A click in this window drags it, presses a button or chooses files. | Click surge in the web component |
 | The card background stops with Reduce Motion and when the main window isn't active, which includes while Settings is in front. | The app is often left open. | |
 
@@ -39,7 +39,7 @@ Entries under "Decided by the owner" are settled. Don't reverse one as part of a
 These were made while building issues #2 and #3 and weren't decided by the owner.
 
 - **Resizing stays on.** Issue #2 asks for a resizable window, and long result lists need the space.
-- **`ContentView` draws the card's surface on a clear window.** The glass then reaches the rounded corners.
+- **`ContentView` draws the card's surface on a clear window.** The translucent surface then lets the desktop show through.
 - **The gear stays visible while files are processed.** The wireframe hides it there.
 - **Folder access is held until Clear.** Dragging a result to another app needs access to the folder it's in.
 - **The progress bar is recreated when it gets its first value.** A reused bar kept its indeterminate animation.

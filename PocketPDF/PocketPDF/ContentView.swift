@@ -73,11 +73,8 @@ struct ContentView: View {
             CardBackground(phase: batch.phase)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .background {
-            // Matches the radius of the border that macOS draws around the window.
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.95)).glassEffect(.clear, in: shape)
-        }
+        // Matches the radius of the border that macOS draws around the window.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.98), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private static let headerHeight: CGFloat = 52
