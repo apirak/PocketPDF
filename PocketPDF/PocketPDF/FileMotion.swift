@@ -12,12 +12,17 @@ struct PDFPreviewImage: View {
     var body: some View {
         Group {
             if let image {
-                Image(decorative: image, scale: 1).resizable()
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .shadow(color: .black.opacity(0.28), radius: 2, x: 0, y: 1)
             } else {
-                Image(nsImage: Self.pdfIcon).resizable()
+                Image(nsImage: Self.pdfIcon)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
             }
         }
-        .aspectRatio(contentMode: .fit)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
