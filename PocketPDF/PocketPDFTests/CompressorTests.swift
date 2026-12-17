@@ -1,3 +1,4 @@
+import ImageIO
 import PDFKit
 import XCTest
 @testable import PocketPDF
@@ -53,6 +54,26 @@ import XCTest
         let high = try await compress(input, dpi: 200, jpegQuality: 0.95)
         XCTAssertEqual(imageWidth(high), 556)
         XCTAssertGreaterThan(try Data(contentsOf: high).count, lowSize)
+    }
+
+    func testReportsTheFirstCompressedPageOnceForThePreview() async throws {
+        let input = try makePDF([Page(rotation: 90), Page()])
+        let output = root.appendingPathComponent("preview.pdf")
+        try Data().write(to: output)
+
+        var pages: [Data] = []
+        try await Compressor.compress(
+            input, to: FileHandle(forWritingTo: output), settings: .init(dpi: 72, jpegQuality: 0.75),
+            firstPageJPEG: { pages.append($0) }
+        )
+
+        XCTAssertEqual(pages.count, 1)
+        let data = try XCTUnwrap(pages.first)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 100)
+        XCTAssertEqual(image.height, 200)
+        XCTAssertEqual(CGPDFDocument(output as CFURL)?.numberOfPages, 2)
     }
 
     func testPageOverThePixelLimitIsReported() async throws {

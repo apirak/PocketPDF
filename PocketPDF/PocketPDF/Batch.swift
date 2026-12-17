@@ -23,6 +23,7 @@ final class Batch: ObservableObject {
     struct SavedPDF {
         let url: URL
         let sizes: Sizes
+        let preview: ResultPreview
     }
 
     struct SaveFailure: Equatable {
@@ -143,7 +144,10 @@ final class Batch: ObservableObject {
         try Data().write(to: partial, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: partial) }
 
-        let pageCount = try await Compressor.compress(file, to: FileHandle(forWritingTo: partial), settings: settings) { done, pageCount in
+        let preview = ResultPreview()
+        let pageCount = try await Compressor.compress(
+            file, to: FileHandle(forWritingTo: partial), settings: settings, firstPageJPEG: preview.load
+        ) { done, pageCount in
             guard !Task.isCancelled else { return }
             phase = .compressing(done: done, pageCount: pageCount)
         }
@@ -151,7 +155,7 @@ final class Batch: ObservableObject {
         guard CGPDFDocument(partial as CFURL)?.numberOfPages == pageCount else { throw CocoaError(.fileWriteUnknown) }
         let sizes = try Sizes(original: originalSize, copy: Self.size(of: partial))
         guard sizes.copy < sizes.original else { throw Problem.originalSmaller(sizes) }
-        results.append(SavedPDF(url: try publish(partial, for: file, in: folder), sizes: sizes))
+        results.append(SavedPDF(url: try publish(partial, for: file, in: folder), sizes: sizes, preview: preview))
     }
 
     private static func size(of file: URL) throws -> Int {
