@@ -171,10 +171,8 @@ struct ContentView: View {
                 VStack(spacing: 12) {
                     batchStatus
                     resultList
-                    if batch.phase != .idle || departure != nil {
-                        Divider()
-                        HStack { footer }
-                    }
+                    Divider()
+                    HStack { footer }
                 }
                 .opacity(departure == nil ? 1 : departureOpacity)
                 .allowsHitTesting(departure == nil)
@@ -185,7 +183,7 @@ struct ContentView: View {
         .overlayPreferenceValue(ResultLocations.self) { locations in
             GeometryReader { geometry in
                 if let receipt {
-                    FlyingPDF(motion: receipt, destination: Self.statusOrigin, size: PDFPreviewImage.statusSize) {
+                    FlyingPDF(motion: receipt, destination: Self.statusOrigin, size: PDFPreviewImage.statusSize) { _ in
                         if self.receipt?.id == receipt.id { self.receipt = nil }
                     }
                 }
@@ -195,10 +193,13 @@ struct ContentView: View {
                             motion: landing.motion,
                             destination: visibleDestination(for: url, in: locations, geometry: geometry),
                             size: PDFPreviewImage.resultSize,
-                            image: landing.image,
+                            preview: landing.preview,
                             hasLanded: landing.hasLanded
-                        ) {
-                            if landings[url]?.motion.id == landing.motion.id { landings[url]?.hasLanded = true }
+                        ) { image in
+                            if landings[url]?.motion.id == landing.motion.id {
+                                landings[url]?.landedImage = image
+                                landings[url]?.hasLanded = true
+                            }
                         }
                         .task(id: landing.hasLanded) {
                             guard landing.hasLanded else { return }
@@ -242,7 +243,7 @@ struct ContentView: View {
             let started = max(.now, receipt?.end ?? .distantPast)
             landings[result.url] = ResultLanding(
                 motion: FileMotion(origin: Self.statusOrigin, started: started, duration: 0.660),
-                image: result.preview.image
+                preview: result.preview
             )
         }
     }
@@ -263,10 +264,10 @@ struct ContentView: View {
 
     private func fadeClearedResults() {
         guard let departure else { return }
-        withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.270)) {
+        withAnimation(.timingCurve(FileMotion.easing, duration: 0.270)) {
             departureOpacity = 0
         }
-        withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.400).delay(0.120)) {
+        withAnimation(.timingCurve(FileMotion.easing, duration: 0.400).delay(0.120)) {
             dropOpacity = 1
         } completion: {
             if self.departure?.id == departure.id { self.departure = nil }
@@ -322,7 +323,15 @@ struct ContentView: View {
             case .idle, .finished:
                 let count = (departure?.results ?? batch.results).count
                 if count > 0 {
-                    Text(count == 1 ? "1 PDF ready" : "\(count) PDFs ready").fontWeight(.semibold)
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "checkmark.circle")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: PDFPreviewImage.statusSize, height: PDFPreviewImage.statusSize)
+                            .opacity(receipt == nil ? 1 : 0)
+                            .accessibilityHidden(true)
+                        Text(count == 1 ? "1 PDF ready" : "\(count) PDFs ready").fontWeight(.semibold)
+                    }
                 }
             }
         }
@@ -454,7 +463,8 @@ struct ContentView: View {
 
 private struct ResultLanding {
     let motion: FileMotion
-    let image: CGImage?
+    let preview: ResultPreview
+    var landedImage: CGImage?
     var hasLanded = false
 }
 
@@ -471,7 +481,7 @@ private struct SavedPDFTile: View {
     var body: some View {
         let url = result.url
         VStack(spacing: 4) {
-            PDFPreviewImage(image: landing == nil ? preview.image : landing?.image, size: PDFPreviewImage.resultSize)
+            PDFPreviewImage(image: landing == nil ? preview.image : landing?.landedImage, size: PDFPreviewImage.resultSize)
                 .opacity(landing?.hasLanded == false ? 0 : 1)
                 .anchorPreference(key: ResultLocations.self, value: .bounds) { ResultLocations(icons: [url: $0]) }
             Text(url.lastPathComponent).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)

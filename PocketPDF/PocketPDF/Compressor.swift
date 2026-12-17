@@ -34,7 +34,7 @@ nonisolated enum Compressor {
             try Task.checkCancellation()
             let jpeg = try autoreleasepool {
                 guard let page = document.page(at: number) else { throw Batch.Problem.unreadable }
-                return try add(page, to: pdf, settings: settings)
+                return try appendJPEGPage(page, to: pdf, settings: settings)
             }
             if let error = writer.error { throw error }
             if number == 1, let firstPageJPEG { await firstPageJPEG(jpeg as Data) }
@@ -58,7 +58,8 @@ nonisolated enum Compressor {
         return document
     }
 
-    private static func add(_ page: CGPDFPage, to pdf: CGContext, settings: Quality.Settings) throws -> NSMutableData {
+    /// Appends the compressed page and returns the JPEG that was embedded in it.
+    private static func appendJPEGPage(_ page: CGPDFPage, to pdf: CGContext, settings: Quality.Settings) throws -> NSMutableData {
         let crop = page.getBoxRect(.cropBox)
         let isSideways = page.rotationAngle % 180 != 0
         var box = CGRect(x: 0, y: 0, width: isSideways ? crop.height : crop.width, height: isSideways ? crop.width : crop.height)

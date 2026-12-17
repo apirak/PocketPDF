@@ -48,6 +48,7 @@ struct FileMotion: Identifiable {
     let duration: TimeInterval
 
     var end: Date { started.addingTimeInterval(duration) }
+    var timeUntilStart: Duration { .seconds(max(0, started.timeIntervalSinceNow)) }
     var remaining: Duration { .seconds(max(0, end.timeIntervalSinceNow)) }
 
     func position(at date: Date, toward destination: CGPoint) -> CGPoint {
@@ -63,27 +64,33 @@ struct FlyingPDF: View {
     let motion: FileMotion
     let destination: CGPoint?
     let size: CGFloat
-    var image: CGImage? = nil
+    var preview: ResultPreview? = nil
     var hasLanded = false
-    let onLanding: () -> Void
+    let onLanding: (CGImage?) -> Void
+    @State private var flightImage: CGImage?
+    @State private var hasStarted = false
 
     var body: some View {
-        TimelineView(.animation(paused: hasLanded)) { timeline in
-            if let destination, !hasLanded, timeline.date >= motion.started {
-                PDFPreviewImage(image: image, size: size)
+        TimelineView(.animation(paused: !hasStarted || hasLanded)) { timeline in
+            if let destination, hasStarted, !hasLanded {
+                PDFPreviewImage(image: flightImage, size: size)
                     .position(motion.position(at: timeline.date, toward: destination))
             }
         }
         .onChange(of: destination != nil) { wasVisible, isVisible in
-            if wasVisible, !isVisible, !hasLanded { onLanding() }
+            if wasVisible, !isVisible, hasStarted, !hasLanded { onLanding(flightImage) }
         }
         .task(id: motion.id) {
             do {
+                try await Task.sleep(for: motion.timeUntilStart)
+                guard !hasLanded else { return }
+                flightImage = preview?.image
+                hasStarted = true
                 try await Task.sleep(for: motion.remaining)
+                if !hasLanded { onLanding(flightImage) }
             } catch {
                 return
             }
-            onLanding()
         }
     }
 }
