@@ -77,8 +77,10 @@ struct FlyingPDF: View {
                     .position(motion.position(at: timeline.date, toward: destination))
             }
         }
-        .onChange(of: destination != nil) { wasVisible, isVisible in
-            if wasVisible, !isVisible, hasStarted, !hasLanded { onLanding(flightImage) }
+        .onChange(of: destination != nil, initial: true) { _, isVisible in
+            if !isVisible, !hasLanded {
+                onLanding(hasStarted ? flightImage : preview?.image)
+            }
         }
         .task(id: motion.id) {
             do {

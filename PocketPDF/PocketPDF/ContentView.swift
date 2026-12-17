@@ -196,10 +196,10 @@ struct ContentView: View {
                             preview: landing.preview,
                             hasLanded: landing.hasLanded
                         ) { image in
-                            if landings[url]?.motion.id == landing.motion.id {
-                                landings[url]?.landedImage = image
-                                landings[url]?.hasLanded = true
-                            }
+                            guard let current = landings[url], current.motion.id == landing.motion.id,
+                                  !current.hasLanded else { return }
+                            landings[url]?.landedImage = image
+                            landings[url]?.hasLanded = true
                         }
                         .task(id: landing.hasLanded) {
                             guard landing.hasLanded else { return }
@@ -240,7 +240,9 @@ struct ContentView: View {
             }
         } else if results.count > batch.results.count, let result = results.last {
             guard !reduceMotion, !showsSettings else { return }
-            let started = max(.now, receipt?.end ?? .distantPast)
+            // Results that save during the receipt leave the status close together, in file order.
+            let stagger = 0.040 * Double(min(batch.index, 3))
+            let started = max(.now, receipt?.end.addingTimeInterval(stagger) ?? .distantPast)
             landings[result.url] = ResultLanding(
                 motion: FileMotion(origin: Self.statusOrigin, started: started, duration: 0.660),
                 preview: result.preview
