@@ -12,6 +12,9 @@ Create a `macOS → App` project named `PocketPdf` with SwiftUI and Swift. Use t
 
 The installed Apple Design skill includes local HIG notes for [designing for macOS](../.agents/skills/apple-design/references/hig/designing-for-macos.md), [drag and drop](../.agents/skills/apple-design/references/hig/drag-and-drop.md), [progress indicators](../.agents/skills/apple-design/references/hig/progress-indicators.md), [feedback](../.agents/skills/apple-design/references/hig/feedback.md), and [alerts](../.agents/skills/apple-design/references/hig/alerts.md).
 
+- [Apple icon guidance for PocketPDF](apple-icon-guidance.md) covers app icons, interface symbols, Icon Composer, and Xcode asset catalogs.
+- [PocketPDF app icon concepts](pocketpdf-icon-concepts.md) compares six pocket-based designs and includes a concept sheet.
+
 ## PocketPdf integration notes
 
 - The [SwiftUI Settings example](../ai-planing/PocketPdfSettings.swift) shows the planned quality presets and destination picker. In the app, Settings is the back of the main window, not a separate `Settings` scene. See [the decisions](../docs/decisions.md).
