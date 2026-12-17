@@ -15,6 +15,7 @@ nonisolated enum Compressor {
     @discardableResult
     @concurrent static func compress(
         _ file: URL, to output: FileHandle, settings: Quality.Settings,
+        firstPageJPEG: (@MainActor (Data) -> Void)? = nil,
         progress: @MainActor (Int, Int) -> Void = { _, _ in }
     ) async throws -> Int {
         defer { try? output.close() }
@@ -31,11 +32,12 @@ nonisolated enum Compressor {
         var lastUpdate = ContinuousClock.now
         for number in 1...pageCount {
             try Task.checkCancellation()
-            try autoreleasepool {
+            let jpeg = try autoreleasepool {
                 guard let page = document.page(at: number) else { throw Batch.Problem.unreadable }
-                try add(page, to: pdf, settings: settings)
+                return try appendJPEGPage(page, to: pdf, settings: settings)
             }
             if let error = writer.error { throw error }
+            if number == 1, let firstPageJPEG { await firstPageJPEG(jpeg as Data) }
             if number == pageCount || lastUpdate.duration(to: .now) >= .milliseconds(100) {
                 lastUpdate = .now
                 await progress(number, pageCount)
@@ -56,7 +58,8 @@ nonisolated enum Compressor {
         return document
     }
 
-    private static func add(_ page: CGPDFPage, to pdf: CGContext, settings: Quality.Settings) throws {
+    /// Appends the compressed page and returns the JPEG that was embedded in it.
+    private static func appendJPEGPage(_ page: CGPDFPage, to pdf: CGContext, settings: Quality.Settings) throws -> NSMutableData {
         let crop = page.getBoxRect(.cropBox)
         let isSideways = page.rotationAngle % 180 != 0
         var box = CGRect(x: 0, y: 0, width: isSideways ? crop.height : crop.width, height: isSideways ? crop.width : crop.height)
@@ -90,6 +93,7 @@ nonisolated enum Compressor {
         pdf.beginPage(mediaBox: &box)
         pdf.draw(encoded, in: box)
         pdf.endPage()
+        return jpeg
     }
 
     /// Sends PDF data to a file and keeps the first write error, which a URL-based PDF context would hide.

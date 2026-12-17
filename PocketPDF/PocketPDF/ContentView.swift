@@ -12,6 +12,17 @@ struct ContentView: View {
     @ObservedObject var batch: Batch
     @Binding var showsSettings: Bool
     @State private var isDropTarget = false
+    @State private var dropSize = CGSize.zero
+    @State private var dropPoint: CGPoint?
+    @State private var receipt: FileMotion?
+    @State private var landings: [URL: ResultLanding] = [:]
+    @State private var departure: ResultDeparture?
+    @State private var departureOpacity = 1.0
+    @State private var dropOpacity = 1.0
+    @State private var followsResults = true
+    @FocusState private var chooseFocused: Bool
+    @FocusState private var clearFocused: Bool
+    @State private var restoreChooseFocus = false
 
     @State private var isFlipped = false
     @State private var flipCount = 0
@@ -43,7 +54,12 @@ struct ContentView: View {
             window.standardWindowButton(.zoomButton)?.isHidden = true
             self.window = window
         })
-        .onChange(of: showsSettings) { flip() }
+        .onChange(of: showsSettings) {
+            if showsSettings { finishFileMotion() }
+            flip()
+        }
+        .onChange(of: reduceMotion) { if reduceMotion { finishFileMotion() } }
+        .onReceive(batch.$results, perform: resultsChanged)
         .onReceive(batch.$files) { files in
             if !files.isEmpty { showsSettings = false }
         }
@@ -53,6 +69,11 @@ struct ContentView: View {
             Text("“\($0.file)” couldn’t be saved to “\($0.folder)”. Choose another folder in Settings, then try again.")
         }
         .onReceive(batch.$phase) { phase in
+            if phase == .checking, batch.phase == .idle {
+                beginReceipt()
+            }
+            if case .problem = phase { receipt = nil }
+            if phase == .idle { receipt = nil }
             guard case .problem(let problem) = phase else { return }
             showsSettings = false
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
@@ -136,25 +157,125 @@ struct ContentView: View {
     }
 
     private var main: some View {
-        VStack(spacing: 12) {
-            switch batch.phase {
-            case .idle:
+        ZStack(alignment: .topLeading) {
+            if batch.phase == .idle {
                 dropZone
-            case .checking, .compressing:
-                progress
-                resultList
-            case .problem(let problem):
-                problemStatus(problem)
-                resultList
-            case .finished:
-                resultList
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { dropSize = $0 }
+                    .opacity(dropOpacity)
+                    .onAppear {
+                        if restoreChooseFocus { chooseFocused = true }
+                        restoreChooseFocus = false
+                    }
             }
-            if batch.phase != .idle {
-                Divider()
-                HStack { footer }
+            if batch.phase != .idle || departure != nil {
+                VStack(spacing: 12) {
+                    batchStatus
+                    resultList
+                    Divider()
+                    HStack { footer }
+                }
+                .opacity(departure == nil ? 1 : departureOpacity)
+                .allowsHitTesting(departure == nil)
+                .accessibilityHidden(departure != nil)
+                .disabled(departure != nil)
             }
         }
+        .overlayPreferenceValue(ResultLocations.self) { locations in
+            GeometryReader { geometry in
+                if let receipt {
+                    FlyingPDF(motion: receipt, destination: Self.statusOrigin, size: PDFPreviewImage.statusSize) { _ in
+                        if self.receipt?.id == receipt.id { self.receipt = nil }
+                    }
+                }
+                ForEach(Array(landings.keys), id: \.self) { url in
+                    if let landing = landings[url] {
+                        FlyingPDF(
+                            motion: landing.motion,
+                            destination: visibleDestination(for: url, in: locations, geometry: geometry),
+                            size: PDFPreviewImage.resultSize,
+                            preview: landing.preview,
+                            hasLanded: landing.hasLanded
+                        ) { image in
+                            guard let current = landings[url], current.motion.id == landing.motion.id,
+                                  !current.hasLanded else { return }
+                            landings[url]?.landedImage = image
+                            landings[url]?.hasLanded = true
+                        }
+                        .task(id: landing.hasLanded) {
+                            guard landing.hasLanded else { return }
+                            // The landed tile shows the same image as the traveler for its first frame.
+                            do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
+                            if landings[url]?.motion.id == landing.motion.id { landings[url] = nil }
+                        }
+                    }
+                }
+            }
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .task(id: departure?.id) { fadeClearedResults() }
         .padding()
+    }
+
+    private static let statusOrigin = CGPoint(x: PDFPreviewImage.statusSize / 2, y: PDFPreviewImage.statusSize / 2)
+
+    private func beginReceipt() {
+        finishFileMotion()
+        followsResults = true
+        guard !reduceMotion, !showsSettings, dropSize != .zero else { return }
+        let origin = dropPoint ?? CGPoint(x: dropSize.width / 2, y: dropSize.height / 2)
+        receipt = FileMotion(origin: origin, duration: 0.620)
+    }
+
+    private func resultsChanged(_ results: [Batch.SavedPDF]) {
+        if results.isEmpty {
+            let clearedResults = batch.results
+            if !clearedResults.isEmpty { restoreChooseFocus = clearFocused }
+            finishFileMotion()
+            if !clearedResults.isEmpty, batch.phase == .finished, !reduceMotion, !showsSettings {
+                departureOpacity = 1
+                dropOpacity = 0.12
+                departure = ResultDeparture(results: clearedResults)
+            }
+        } else if results.count > batch.results.count, let result = results.last {
+            guard !reduceMotion, !showsSettings else { return }
+            // Results that save during the receipt leave the status close together, in file order.
+            let stagger = 0.040 * Double(min(batch.index, 3))
+            let lastStart = landings.values.map(\.motion.started).max() ?? .distantPast
+            let receiptEnd = receipt?.end.addingTimeInterval(stagger) ?? .distantPast
+            let started = max(.now, receiptEnd, lastStart)
+            landings[result.url] = ResultLanding(
+                motion: FileMotion(origin: Self.statusOrigin, started: started, duration: 0.660),
+                preview: result.preview
+            )
+        }
+    }
+
+    private func visibleDestination(for url: URL, in locations: ResultLocations, geometry: GeometryProxy) -> CGPoint? {
+        guard let icon = locations.icons[url], let viewport = locations.viewport else { return nil }
+        let frame = geometry[icon]
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        return geometry[viewport].contains(center) ? center : nil
+    }
+
+    private func finishFileMotion() {
+        receipt = nil
+        landings.removeAll()
+        departure = nil
+        dropOpacity = 1
+    }
+
+    private func fadeClearedResults() {
+        guard let departure else { return }
+        withAnimation(.timingCurve(FileMotion.easing, duration: 0.270)) {
+            departureOpacity = 0
+        }
+        withAnimation(.timingCurve(FileMotion.easing, duration: 0.400).delay(0.120)) {
+            dropOpacity = 1
+        } completion: {
+            if self.departure?.id == departure.id { self.departure = nil }
+        }
     }
 
     private var hasSaveFailure: Binding<Bool> {
@@ -175,6 +296,7 @@ struct ContentView: View {
             Button("Choose PDFs…") { batch.start(choosePDFs()) }
                 .buttonStyle(.link)
                 .keyboardShortcut(.defaultAction)
+                .focused($chooseFocused)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(isDropTarget ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12))
@@ -183,14 +305,41 @@ struct ContentView: View {
                 .strokeBorder(isDropTarget ? Color.accentColor : .secondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
         }
         .contentShape(Rectangle())
-        .dropDestination(for: URL.self) { urls, _ in
+        .dropDestination(for: URL.self) { urls, point in
             let files = urls.filter(\.isFileURL)
             // Disabling the hidden side doesn't stop it from accepting drops.
             guard !showsSettings, batch.canStart, !files.isEmpty else { return false }
             isDropTarget = false
+            dropPoint = point
             batch.start(files)
+            dropPoint = nil
             return true
         } isTargeted: { isDropTarget = $0 }
+    }
+
+    private var batchStatus: some View {
+        Group {
+            switch batch.phase {
+            case .checking, .compressing:
+                progress
+            case .problem(let problem):
+                problemStatus(problem)
+            case .idle, .finished:
+                let count = (departure?.results ?? batch.results).count
+                if count > 0 {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "checkmark.circle")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: PDFPreviewImage.statusSize, height: PDFPreviewImage.statusSize)
+                            .opacity(receipt == nil ? 1 : 0)
+                            .accessibilityHidden(true)
+                        Text(count == 1 ? "1 PDF ready" : "\(count) PDFs ready").fontWeight(.semibold)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
     }
 
     private var progress: some View {
@@ -201,18 +350,22 @@ struct ContentView: View {
             pages = "\(done) / \(pageCount) pages"
         }
         let title = "\(batch.phase == .checking ? "Checking" : "Compressing") \(currentFile)"
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).help(currentFile)
-                Spacer()
-                Text("File \(batch.index + 1) of \(batch.files.count)").foregroundStyle(.secondary).fixedSize()
+        return HStack(alignment: .top, spacing: 8) {
+            PDFPreviewImage(size: PDFPreviewImage.statusSize)
+                .opacity(receipt == nil ? 1 : 0)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).help(currentFile)
+                    Spacer()
+                    Text("File \(batch.index + 1) of \(batch.files.count)").foregroundStyle(.secondary).fixedSize()
+                }
+                ProgressView(value: fraction)
+                    .progressViewStyle(.linear)
+                    // A reused bar keeps its indeterminate animation after it gets a value.
+                    .id(fraction == nil)
+                    .accessibilityLabel(title)
+                Text(pages).font(.callout).foregroundStyle(.secondary)
             }
-            ProgressView(value: fraction)
-                .progressViewStyle(.linear)
-                // A reused bar keeps its indeterminate animation after it gets a value.
-                .id(fraction == nil)
-                .accessibilityLabel(title)
-            Text(pages).font(.callout).foregroundStyle(.secondary)
         }
         .monospacedDigit()
     }
@@ -233,24 +386,27 @@ struct ContentView: View {
     }
 
     private var resultList: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .top)], spacing: 12) {
-                ForEach(batch.results, id: \.url) { result in
-                    let url = result.url
-                    VStack(spacing: 4) {
-                        Image(nsImage: NSWorkspace.shared.icon(for: .pdf)).resizable().frame(width: 56, height: 56)
-                        Text(url.lastPathComponent).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
-                        Text(result.sizes.summary).font(.callout).foregroundStyle(.secondary)
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .top)], spacing: 12) {
+                    ForEach(departure?.results ?? batch.results, id: \.url) { result in
+                        SavedPDFTile(result: result, preview: result.preview, landing: landings[result.url])
                     }
-                    .padding(6)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                    .help(url.lastPathComponent)
-                    .onDrag { NSItemProvider(object: url as NSURL) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(url.lastPathComponent), \(result.sizes.spokenDescription)")
-                    .accessibilityHint("Drag into another app to attach this PDF, or use Show in Finder")
                 }
+            }
+            .transformAnchorPreference(key: ResultLocations.self, value: .bounds) { $0.viewport = $1 }
+            .onScrollPhaseChange { _, phase, context in
+                switch phase {
+                case .interacting, .decelerating:
+                    followsResults = false
+                case .idle:
+                    followsResults = context.geometry.visibleRect.maxY >= context.geometry.contentSize.height - 4
+                default:
+                    break
+                }
+            }
+            .onChange(of: batch.results.last?.url) { _, url in
+                if let url, followsResults { scroll.scrollTo(url) }
             }
         }
         .frame(maxHeight: .infinity)
@@ -258,8 +414,6 @@ struct ContentView: View {
 
     @ViewBuilder private var footer: some View {
         switch batch.phase {
-        case .idle:
-            EmptyView()
         case .checking, .compressing:
             Text(batch.quality.name).foregroundStyle(.secondary)
             Spacer()
@@ -275,10 +429,11 @@ struct ContentView: View {
             }
             Spacer()
             recoveryButton(problem).keyboardShortcut(.defaultAction)
-        case .finished:
+        case .idle, .finished:
             Button("Show in Finder") { batch.showInFinder() }
             Spacer()
             Button("Clear") { batch.clear() }
+                .focused($clearFocused)
         }
     }
 
@@ -307,6 +462,44 @@ struct ContentView: View {
         case .diskFull:
             Button("Retry") { batch.retry() }
         }
+    }
+}
+
+private struct ResultLanding {
+    let motion: FileMotion
+    let preview: ResultPreview
+    var landedImage: CGImage?
+    var hasLanded = false
+}
+
+private struct ResultDeparture: Identifiable {
+    let id = UUID()
+    let results: [Batch.SavedPDF]
+}
+
+private struct SavedPDFTile: View {
+    let result: Batch.SavedPDF
+    @ObservedObject var preview: ResultPreview
+    let landing: ResultLanding?
+
+    var body: some View {
+        let url = result.url
+        VStack(spacing: 4) {
+            PDFPreviewImage(image: landing == nil ? preview.image : landing?.landedImage, size: PDFPreviewImage.resultSize)
+                .opacity(landing?.hasLanded == false ? 0 : 1)
+                .anchorPreference(key: ResultLocations.self, value: .bounds) { ResultLocations(icons: [url: $0]) }
+            Text(url.lastPathComponent).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
+            Text(result.sizes.summary).font(.callout).foregroundStyle(.secondary)
+            Label("Ready", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .help(url.lastPathComponent)
+        .onDrag { NSItemProvider(object: url as NSURL) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(url.lastPathComponent), \(result.sizes.spokenDescription), Ready")
+        .accessibilityHint("Drag into another app to attach this PDF, or use Show in Finder")
     }
 }
 
