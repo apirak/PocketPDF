@@ -9,7 +9,7 @@ import SwiftUI
             ContentView(batch: batch, showsSettings: $showsSettings)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 440, height: 380)
+        .defaultSize(width: 440, height: 404)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { showsSettings = true }

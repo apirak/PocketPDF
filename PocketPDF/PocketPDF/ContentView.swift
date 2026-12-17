@@ -36,20 +36,20 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            card(main)
-                .overlay(alignment: .topTrailing) { settingsButton }
+            card(main, isSettings: false)
                 .modifier(FlipSide(angle: isFlipped ? 180 : 0, isSettings: false, isVisible: !showsSettings, turn: turn))
-            card(settings)
+            card(SettingsView(), isSettings: true)
                 .modifier(FlipSide(angle: isFlipped ? 0 : -180, isSettings: true, isVisible: showsSettings, turn: turn))
         }
         // Fills the window, so a turning card isn't clipped to its own height.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
-        .frame(minWidth: 380, minHeight: 300)
+        .frame(minWidth: 380, minHeight: 324)
         .containerBackground(.clear, for: .window)
         .windowFullScreenBehavior(.disabled)
         .windowMinimizeBehavior(.disabled)
         .background(WindowReader { window in
+            window.standardWindowButton(.closeButton)?.isHidden = true
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
             window.standardWindowButton(.zoomButton)?.isHidden = true
             self.window = window
@@ -84,20 +84,55 @@ struct ContentView: View {
     }
 
     /// Draws the window's surface, so that it turns together with its content.
-    private func card(_ content: some View) -> some View {
-        content
-            .padding(.top, 28)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    private func card(_ content: some View, isSettings: Bool) -> some View {
+        VStack(spacing: 0) {
+            header(isSettings: isSettings)
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Matches the radius of the border that macOS draws around the window.
+        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var settingsButton: some View {
-        Button { showsSettings = true } label: {
-            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.title3).padding(6).contentShape(Rectangle())
+    private func header(isSettings: Bool) -> some View {
+        HStack {
+            if isSettings {
+                Spacer()
+                Button { showsSettings = false } label: {
+                    Text("Done")
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(.quaternary, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+            } else {
+                headerButton("Close", systemImage: "xmark") { window?.close() }
+                Spacer()
+                headerButton("Settings", systemImage: "gearshape") { showsSettings = true }
+            }
         }
-        .buttonStyle(.borderless)
-        .help("Settings")
-        .padding(4)
+        .overlay { Text("Pocket PDF").font(.headline).accessibilityAddTraits(.isHeader) }
+        .padding([.top, .horizontal], 10)
+        .frame(height: 52, alignment: .top)
+        .contentShape(Rectangle())
+        // The header is taller than the system's draggable title bar.
+        .gesture(WindowDragGesture())
+    }
+
+    private func headerButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .background(.quaternary, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .help(title)
     }
 
     /// Turns the card over. The Settings side is tall enough to show every setting without scrolling.
@@ -109,11 +144,10 @@ struct ContentView: View {
         let main = mainHeight ?? window.frame.height
         mainHeight = main
         // The clear window takes the taller size for the whole turn, and the card grows or shrinks inside it.
-        if showsSettings { setHeight(max(main, 410), of: window) }
+        if showsSettings { setHeight(max(main, 378), of: window) }
         turn = CardTurn(mainHeight: main, settingsHeight: window.frame.height)
-        // The shadow and close button belong to the window and can't turn with the card.
+        // The shadow belongs to the window and can't turn with the card.
         window.hasShadow = false
-        window.standardWindowButton(.closeButton)?.alphaValue = 0
         flipCount += 1
         let current = flipCount
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) {
@@ -126,7 +160,6 @@ struct ContentView: View {
             }
             turn = nil
             window.hasShadow = true
-            window.standardWindowButton(.closeButton)?.animator().alphaValue = 1
         }
     }
 
@@ -142,18 +175,6 @@ struct ContentView: View {
         }
         frame.size.height = height
         window.setFrame(frame, display: true)
-    }
-
-    private var settings: some View {
-        VStack(spacing: 0) {
-            SettingsView()
-            HStack {
-                Spacer()
-                Button("Done") { showsSettings = false }
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding()
-        }
     }
 
     private var main: some View {
