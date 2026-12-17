@@ -1,0 +1,62 @@
+{
+  "fill" : {
+    "automatic-gradient" : "extended-srgb:0.02157,0.29020,0.31765,1.00000"
+  },
+  "groups" : [
+    {
+      "blur-material" : 0.38,
+      "layers" : [
+        {
+          "image-name" : "PocketFront.svg",
+          "name" : "Pocket Front"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Frosted Pocket",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.16
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.55
+      }
+    },
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "extended-srgb:0.09000,0.27451,0.24314,0.00000",
+              "extended-srgb:0.09000,0.27451,0.24314,0.20000"
+            ]
+          },
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "PaperContactShadow.svg",
+          "name" : "Paper Contact Shadow"
+        },
+        {
+          "glass" : false,
+          "image-name" : "Document.svg",
+          "name" : "Folded PDF"
+        }
+      ],
+      "name" : "Paper",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
