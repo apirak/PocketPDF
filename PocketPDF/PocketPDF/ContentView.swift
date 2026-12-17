@@ -242,7 +242,9 @@ struct ContentView: View {
             guard !reduceMotion, !showsSettings else { return }
             // Results that save during the receipt leave the status close together, in file order.
             let stagger = 0.040 * Double(min(batch.index, 3))
-            let started = max(.now, receipt?.end.addingTimeInterval(stagger) ?? .distantPast)
+            let lastStart = landings.values.map(\.motion.started).max() ?? .distantPast
+            let receiptEnd = receipt?.end.addingTimeInterval(stagger) ?? .distantPast
+            let started = max(.now, receiptEnd, lastStart)
             landings[result.url] = ResultLanding(
                 motion: FileMotion(origin: Self.statusOrigin, started: started, duration: 0.660),
                 preview: result.preview
