@@ -248,12 +248,9 @@ struct ContentView: View {
 
     private var dropZone: some View {
         VStack(spacing: 8) {
-            VStack(spacing: 2) {
-                Image(systemName: "arrow.down").font(.system(size: 28, weight: .semibold))
-                Image(systemName: "folder.fill").font(.system(size: 64))
-            }
-            .foregroundStyle(.mint)
-            .accessibilityHidden(true)
+            Image(.glassPocket)
+                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                .accessibilityHidden(true)
             Text(isDropTarget ? "Release to compress" : "Drop PDFs here").font(.title2.weight(.semibold))
             Button("Choose PDFs…") { batch.start(choosePDFs()) }
                 .buttonStyle(.link)

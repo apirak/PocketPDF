@@ -16,6 +16,7 @@ The installed Apple Design skill includes local HIG notes for [designing for mac
 
 - [Apple icon guidance for PocketPDF](apple-icon-guidance.md) covers app icons, interface symbols, Icon Composer, and Xcode asset catalogs.
 - [PocketPDF app icon concepts](pocketpdf-icon-concepts.md) compares six pocket-based designs and includes a concept sheet.
+- [Drop area concepts](drop-zone-concepts/) shows the chosen Glass Pocket (01) and three alternatives (02–04).
 
 ## PocketPdf integration notes
 
