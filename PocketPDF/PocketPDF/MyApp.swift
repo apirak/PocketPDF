@@ -2,19 +2,14 @@ import SwiftUI
 
 @main struct MyApp: App {
     @StateObject private var batch = Batch()
-    @State private var showsSettings = false
 
     var body: some Scene {
         Window("PocketPDF", id: "main") {
-            ContentView(batch: batch, showsSettings: $showsSettings)
+            ContentView(batch: batch)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 440, height: 404)
         .commands {
-            CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { showsSettings = true }
-                    .keyboardShortcut(",")
-            }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { batch.start(choosePDFs()) }
                     .keyboardShortcut("o")
@@ -26,5 +21,7 @@ import SwiftUI
                     .disabled(batch.phase != .finished)
             }
         }
+
+        Settings { SettingsView() }
     }
 }

@@ -10,7 +10,6 @@ func choosePDFs(multiple: Bool = true) -> [URL] {
 
 struct ContentView: View {
     @ObservedObject var batch: Batch
-    @Binding var showsSettings: Bool
     @State private var isDropTarget = false
     @State private var dropSize = CGSize.zero
     @State private var dropPoint: CGPoint?
@@ -20,103 +19,90 @@ struct ContentView: View {
     @State private var departureOpacity = 1.0
     @State private var dropOpacity = 1.0
     @State private var followsResults = true
+    @State private var listHeight: CGFloat = 0
     @FocusState private var chooseFocused: Bool
     @FocusState private var clearFocused: Bool
     @State private var restoreChooseFocus = false
 
-    @State private var isFlipped = false
-    @State private var flipCount = 0
     @State private var window: NSWindow?
-    /// The height to return to after Settings closes.
-    @State private var mainHeight: CGFloat?
-    /// How far the window moved up to fit the Settings side above the bottom of the screen.
-    @State private var lift: CGFloat = 0
-    @State private var turn: CardTurn?
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .top) {
-            card(main, isSettings: false)
-                .modifier(FlipSide(angle: isFlipped ? 180 : 0, isSettings: false, isVisible: !showsSettings, turn: turn))
-            card(SettingsView(), isSettings: true)
-                .modifier(FlipSide(angle: isFlipped ? 0 : -180, isSettings: true, isVisible: showsSettings, turn: turn))
-        }
-        // Fills the window, so a turning card isn't clipped to its own height.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea()
-        .frame(minWidth: 380, minHeight: 324)
-        .containerBackground(.clear, for: .window)
-        .windowFullScreenBehavior(.disabled)
-        .windowMinimizeBehavior(.disabled)
-        .background(WindowReader { window in
-            window.standardWindowButton(.closeButton)?.isHidden = true
-            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            window.standardWindowButton(.zoomButton)?.isHidden = true
-            self.window = window
-        })
-        .onChange(of: showsSettings) {
-            if showsSettings { finishFileMotion() }
-            flip()
-        }
-        .onChange(of: reduceMotion) { if reduceMotion { finishFileMotion() } }
-        .onReceive(batch.$results, perform: resultsChanged)
-        .onReceive(batch.$files) { files in
-            if !files.isEmpty { showsSettings = false }
-        }
-        .alert("Couldn’t Save PDF", isPresented: hasSaveFailure, presenting: batch.saveFailure) { _ in
-            Button("OK") {}
-        } message: {
-            Text("“\($0.file)” couldn’t be saved to “\($0.folder)”. Choose another folder in Settings, then try again.")
-        }
-        .onReceive(batch.$phase) { phase in
-            if phase == .checking, batch.phase == .idle {
-                beginReceipt()
+        card
+            .ignoresSafeArea()
+            .frame(minWidth: 380, minHeight: 324)
+            .containerBackground(.clear, for: .window)
+            .windowFullScreenBehavior(.disabled)
+            .windowMinimizeBehavior(.disabled)
+            .background(WindowReader { window in
+                window.standardWindowButton(.closeButton)?.isHidden = true
+                window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+                window.standardWindowButton(.zoomButton)?.isHidden = true
+                self.window = window
+            })
+            .onChange(of: reduceMotion) { if reduceMotion { finishFileMotion() } }
+            .onReceive(batch.$results, perform: resultsChanged)
+            .alert("Couldn’t Save PDF", isPresented: hasSaveFailure, presenting: batch.saveFailure) { _ in
+                Button("OK") {}
+            } message: {
+                Text("“\($0.file)” couldn’t be saved to “\($0.folder)”. Choose another folder in Settings, then try again.")
             }
-            if case .problem = phase { receipt = nil }
-            if phase == .idle { receipt = nil }
-            guard case .problem(let problem) = phase else { return }
-            showsSettings = false
-            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-                .announcement: "\(problem.title), \(currentFile). \(problem.spokenAdvice)",
-                .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ])
-        }
+            .onReceive(batch.$phase) { phase in
+                if phase == .checking, batch.phase == .idle {
+                    beginReceipt()
+                }
+                if case .problem = phase { receipt = nil }
+                if phase == .idle { receipt = nil }
+                guard case .problem(let problem) = phase else { return }
+                NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+                    .announcement: "\(problem.title), \(currentFile). \(problem.spokenAdvice)",
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+            }
     }
 
-    /// Draws the window's surface, so that it turns together with its content.
-    private func card(_ content: some View, isSettings: Bool) -> some View {
+    /// Draws the window's surface on the clear window.
+    private var card: some View {
         VStack(spacing: 0) {
-            header(isSettings: isSettings)
-            content
+            header
+            main
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Matches the radius of the border that macOS draws around the window.
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background {
+            CardBackground(phase: batch.phase)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .background {
+            // Matches the radius of the border that macOS draws around the window.
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.95)).glassEffect(.clear, in: shape)
+        }
     }
 
-    private func header(isSettings: Bool) -> some View {
-        HStack {
-            if isSettings {
-                Spacer()
-                Button { showsSettings = false } label: {
-                    Text("Done")
-                        .fontWeight(.semibold)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(.quaternary, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-            } else {
-                headerButton("Close", systemImage: "xmark") { window?.close() }
-                Spacer()
-                headerButton("Settings", systemImage: "gearshape") { showsSettings = true }
-            }
+    private static let headerHeight: CGFloat = 52
+
+    /// The current step or the number of results replaces the app's name.
+    private var title: String {
+        switch batch.phase {
+        case .checking: return "Checking"
+        case .compressing: return "Compressing"
+        default: break
         }
-        .overlay { Text("Pocket PDF").font(.headline).accessibilityAddTraits(.isHeader) }
+        let count = (departure?.results ?? batch.results).count
+        guard count > 0, batch.phase == .finished || departure != nil else { return "Pocket PDF" }
+        return count == 1 ? "1 PDF ready" : "\(count) PDFs ready"
+    }
+
+    private var header: some View {
+        HStack {
+            headerButton("Close", systemImage: "xmark") { window?.close() }
+            Spacer()
+            headerButton("Settings", systemImage: "gearshape") { openSettings() }
+        }
+        .overlay { Text(title).font(.headline).monospacedDigit().accessibilityAddTraits(.isHeader) }
         .padding([.top, .horizontal], 10)
-        .frame(height: 52, alignment: .top)
+        .frame(height: Self.headerHeight, alignment: .top)
         .contentShape(Rectangle())
         // The header is taller than the system's draggable title bar.
         .gesture(WindowDragGesture())
@@ -126,55 +112,13 @@ struct ContentView: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .semibold))
-                .frame(width: 36, height: 36)
-                .background(.quaternary, in: Circle())
-                .contentShape(Circle())
+                .frame(width: 20, height: 20)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
         .accessibilityLabel(title)
         .help(title)
-    }
-
-    /// Turns the card over. The Settings side is tall enough to show every setting without scrolling.
-    private func flip() {
-        guard let window else {
-            isFlipped = showsSettings
-            return
-        }
-        let main = mainHeight ?? window.frame.height
-        mainHeight = main
-        // The clear window takes the taller size for the whole turn, and the card grows or shrinks inside it.
-        if showsSettings { setHeight(max(main, 378), of: window) }
-        turn = CardTurn(mainHeight: main, settingsHeight: window.frame.height)
-        // The shadow belongs to the window and can't turn with the card.
-        window.hasShadow = false
-        flipCount += 1
-        let current = flipCount
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) {
-            isFlipped = showsSettings
-        } completion: {
-            guard current == flipCount else { return }
-            if !showsSettings {
-                setHeight(main, of: window)
-                mainHeight = nil
-            }
-            turn = nil
-            window.hasShadow = true
-        }
-    }
-
-    private func setHeight(_ height: CGFloat, of window: NSWindow) {
-        var frame = window.frame
-        let y = frame.maxY - height
-        if height < frame.height {
-            frame.origin.y = y - lift
-            lift = 0
-        } else if height > frame.height {
-            frame.origin.y = max(y, window.screen?.visibleFrame.minY ?? y)
-            lift = frame.origin.y - y
-        }
-        frame.size.height = height
-        window.setFrame(frame, display: true)
     }
 
     private var main: some View {
@@ -190,10 +134,10 @@ struct ContentView: View {
             }
             if batch.phase != .idle || departure != nil {
                 VStack(spacing: 12) {
-                    batchStatus
+                    if batch.phase != .finished, batch.phase != .idle { batchStatus }
                     resultList
                     Divider()
-                    HStack { footer }
+                    HStack { footer }.buttonStyle(.glass)
                 }
                 .opacity(departure == nil ? 1 : departureOpacity)
                 .allowsHitTesting(departure == nil)
@@ -244,7 +188,7 @@ struct ContentView: View {
     private func beginReceipt() {
         finishFileMotion()
         followsResults = true
-        guard !reduceMotion, !showsSettings, dropSize != .zero else { return }
+        guard !reduceMotion, dropSize != .zero else { return }
         let origin = dropPoint ?? CGPoint(x: dropSize.width / 2, y: dropSize.height / 2)
         receipt = FileMotion(origin: origin, duration: 0.620)
     }
@@ -254,13 +198,13 @@ struct ContentView: View {
             let clearedResults = batch.results
             if !clearedResults.isEmpty { restoreChooseFocus = clearFocused }
             finishFileMotion()
-            if !clearedResults.isEmpty, batch.phase == .finished, !reduceMotion, !showsSettings {
+            if !clearedResults.isEmpty, batch.phase == .finished, !reduceMotion {
                 departureOpacity = 1
                 dropOpacity = 0.12
                 departure = ResultDeparture(results: clearedResults)
             }
         } else if results.count > batch.results.count, let result = results.last {
-            guard !reduceMotion, !showsSettings else { return }
+            guard !reduceMotion else { return }
             // Results that save during the receipt leave the status close together, in file order.
             let stagger = 0.040 * Double(min(batch.index, 3))
             let lastStart = landings.values.map(\.motion.started).max() ?? .distantPast
@@ -319,17 +263,14 @@ struct ContentView: View {
                 .keyboardShortcut(.defaultAction)
                 .focused($chooseFocused)
         }
+        // Centers the content in the window, not in the space under the header.
+        .offset(y: -Self.headerHeight / 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(isDropTarget ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(isDropTarget ? Color.accentColor : .secondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-        }
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, point in
             let files = urls.filter(\.isFileURL)
-            // Disabling the hidden side doesn't stop it from accepting drops.
-            guard !showsSettings, batch.canStart, !files.isEmpty else { return false }
+            guard batch.canStart, !files.isEmpty else { return false }
             isDropTarget = false
             dropPoint = point
             batch.start(files)
@@ -346,18 +287,7 @@ struct ContentView: View {
             case .problem(let problem):
                 problemStatus(problem)
             case .idle, .finished:
-                let count = (departure?.results ?? batch.results).count
-                if count > 0 {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                            .frame(width: PDFPreviewImage.statusSize, height: PDFPreviewImage.statusSize)
-                            .opacity(receipt == nil ? 1 : 0)
-                            .accessibilityHidden(true)
-                        Text(count == 1 ? "1 PDF ready" : "\(count) PDFs ready").fontWeight(.semibold)
-                    }
-                }
+                EmptyView()
             }
         }
         .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
@@ -376,7 +306,7 @@ struct ContentView: View {
                 .opacity(receipt == nil ? 1 : 0)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).help(currentFile)
+                    Text(currentFile).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).help(currentFile)
                     Spacer()
                     Text("File \(batch.index + 1) of \(batch.files.count)").foregroundStyle(.secondary).fixedSize()
                 }
@@ -407,14 +337,19 @@ struct ContentView: View {
     }
 
     private var resultList: some View {
-        ScrollViewReader { scroll in
+        let results = departure?.results ?? batch.results
+        // A single result sits in the middle of the list.
+        let isSingle = results.count == 1
+        return ScrollViewReader { scroll in
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .top)], spacing: 12) {
-                    ForEach(departure?.results ?? batch.results, id: \.url) { result in
+                LazyVGrid(columns: [isSingle ? GridItem() : GridItem(.adaptive(minimum: 150), alignment: .top)], spacing: 12) {
+                    ForEach(results, id: \.url) { result in
                         SavedPDFTile(result: result, preview: result.preview, landing: landings[result.url])
                     }
                 }
+                .frame(minHeight: isSingle ? listHeight : nil)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             .transformAnchorPreference(key: ResultLocations.self, value: .bounds) { $0.viewport = $1 }
             .onScrollPhaseChange { _, phase, context in
                 switch phase {
@@ -449,7 +384,7 @@ struct ContentView: View {
                 Button(batch.results.isEmpty ? "Done" : "Keep Results") { batch.stop() }
             }
             Spacer()
-            recoveryButton(problem).keyboardShortcut(.defaultAction)
+            recoveryButton(problem).buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
         case .idle, .finished:
             Button("Show in Finder") { batch.showInFinder() }
             Spacer()
@@ -524,44 +459,6 @@ private struct SavedPDFTile: View {
     }
 }
 
-/// The card's height on each side during a turn.
-private struct CardTurn {
-    let mainHeight: CGFloat
-    let settingsHeight: CGFloat
-}
-
-/// Turns a view around the vertical axis and hides it while its back faces the user.
-private struct FlipSide: ViewModifier, Animatable {
-    var angle: Double
-    let isSettings: Bool
-    let isVisible: Bool
-    let turn: CardTurn?
-
-    var animatableData: Double {
-        get { angle }
-        set { angle = newValue }
-    }
-
-    /// Follows the angle: the main side turns from 0 to 180 degrees and the Settings side from -180 to 0.
-    private var height: CGFloat? {
-        guard let turn else { return nil }
-        let progress = (isSettings ? angle + 180 : angle) / 180
-        return turn.mainHeight + (turn.settingsHeight - turn.mainHeight) * progress
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .frame(height: height)
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
-            // Moves the card back while it turns, so its near edge stays inside the window.
-            .scaleEffect(1 - 0.18 * abs(sin(angle * .pi / 180)))
-            .opacity(abs(angle) < 90 ? 1 : 0)
-            .disabled(!isVisible)
-            .allowsHitTesting(isVisible)
-            .accessibilityHidden(!isVisible)
-    }
-}
-
 private struct WindowReader: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
 
@@ -614,5 +511,5 @@ private extension Batch.Problem {
 }
 
 #Preview {
-    ContentView(batch: Batch(), showsSettings: .constant(false))
+    ContentView(batch: Batch())
 }

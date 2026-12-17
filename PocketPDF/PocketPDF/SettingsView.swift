@@ -103,7 +103,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .frame(width: 440, height: 320)
         .alert("Couldn’t Save Folder Access", isPresented: $failed) {
             Button("OK") {}
         } message: {
