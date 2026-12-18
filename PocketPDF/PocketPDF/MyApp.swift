@@ -8,7 +8,7 @@ import SwiftUI
             ContentView(batch: batch)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 440, height: 404)
+        .defaultSize(width: 380, height: 324)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { batch.start(choosePDFs()) }

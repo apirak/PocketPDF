@@ -1,0 +1,51 @@
+name: Build DMG
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Metal toolchain
+        run: |
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcodebuild -showComponent MetalToolchain
+      - name: Build Release
+        run: |
+          toolchain=$(xcodebuild -showComponent MetalToolchain | awk -F ': ' '/Toolchain Identifier/ {print $2}')
+          test -n "$toolchain"
+          xcodebuild -project PocketPDF/PocketPDF.xcodeproj -scheme PocketPDF \
+            -configuration Release -destination 'generic/platform=macOS' \
+            -toolchain "$toolchain" -derivedDataPath "$RUNNER_TEMP/pocketpdf-build" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
+      - name: Sign app for local use
+        run: |
+          app="$RUNNER_TEMP/pocketpdf-build/Build/Products/Release/PocketPDF.app"
+          codesign --force --sign - --options runtime --entitlements packaging/dmg/local.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+      - name: Package DMG
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmg-env"
+          "$RUNNER_TEMP/dmg-env/bin/python" -m pip install dmgbuild==2.0.0
+          mkdir -p dist
+          PATH="$RUNNER_TEMP/dmg-env/bin:$PATH" packaging/dmg/build.sh \
+            "$RUNNER_TEMP/pocketpdf-build/Build/Products/Release/PocketPDF.app" dist/PocketPDF.dmg
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" dist/PocketPDF.dmg \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "PocketPDF build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated build of commit ${GITHUB_SHA}. This app is ad hoc signed and is not notarized. macOS Gatekeeper may block it."
