@@ -52,4 +52,4 @@ These were made while building issues #2 and #3 and weren't decided by the owner
 
 ## Open question
 
-The blueprint warns people on the first screen that compressed copies lose searchable and selectable text. Links, form entries and annotations are lost too. On 16 December 2026 the owner chose to add no warning yet. Ask again before the first release.
+The blueprint warns people on the first screen that compressed copies lose searchable and selectable text. Since 20 December 2026 copies keep the text PDFKit can read as an invisible layer, so that part of the warning no longer applies, except to PDFs whose owner disallowed copying. Links, form entries and annotations are still lost. On 16 December 2026 the owner chose to add no warning yet. Ask again before the first release.
