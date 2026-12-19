@@ -1,0 +1,57 @@
+use "resources/fonts/InterVariable.ttf"
+
+import "tokens/colors.elyx" as colors
+import "controls/glassButton.elyx" as buttons
+import "blocks/pocketWindow.elyx" as window
+import "resources/assets/GlassPocket.png" as glassPocket
+
+home = frame : window.pocketWindow {
+  doc: "Home — the app waits for files (Batch.phase == .idle). Only the drop area and the Settings gear show. The tunnel runs at full strength.",
+  left: 0px,
+  top: 0px,
+
+  main {
+    overrides: [insert(dropZone, after = .nil)]
+  }
+
+  dropZone = frame {
+    meta: {code: "PocketPDF/PocketPDF/ContentView.swift#ContentView.dropZone"},
+    width: 100%,
+    height: 100%,
+    layout: {
+      stack: {
+        direction: .column,
+        justify-content: .center,
+        align-items: .center,
+        item-gap: 8px
+      }
+    },
+    corner-radius: 12px,
+    padding-bottom: 52px,
+    children: [pocketArt, dropTitle, chooseButton],
+
+    pocketArt = asset {
+      width: 80px,
+      height: 100px,
+      shadow: {
+        drop-shadow: {
+          color: rgb(0%, 0%, 0%, 18%),
+          offset: point(0px, 2px),
+          blur-radius: 8px
+        }
+      },
+      contents: glassPocket,
+      sizing: .fit
+    }
+
+    dropTitle = text {
+      fill: colors.system.label,
+      contents: "Drop PDFs here",
+      font-size: 17,
+      font-family: "Inter Variable",
+      font-style: "SemiBold"
+    }
+
+    chooseButton = text : buttons.linkButton {}
+  }
+}

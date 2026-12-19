@@ -1,0 +1,166 @@
+import "tokens/colors.elyx" as colors
+import "blocks/settingsForm.elyx" as form
+
+settings = frame {
+  doc: "Settings — its own window (SwiftUI Settings scene), opened from the gear or ⌘,. A .grouped Form, 440 × 320. Shown with the Balanced preset; Custom swaps the two value rows for sliders.",
+  meta: {code: "PocketPDF/PocketPDF/SettingsView.swift#SettingsView"},
+  left: 4px,
+  top: -7px,
+  width: 440px,
+  layout: {stack: {direction: .column}},
+  fill: colors.system.windowBackground,
+  border: {color: rgb(0%, 0%, 0%, 12%), width: 0.5px, position: .outside},
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 22%),
+      offset: point(0px, 12px),
+      blur-radius: 32px
+    }
+  },
+  corner-radius: 16px,
+  overflow: .clip,
+  children: [titleBar, formBody],
+
+  titleBar = frame {
+    width: 100%,
+    height: 32px,
+    children: [trafficLights, windowTitle],
+
+    trafficLights = frame {
+      left: 12px,
+      top: 10px,
+      layout: {stack: {item-gap: 8px}},
+      children: [closeLight, minimizeLight, zoomLight],
+
+      closeLight = frame {
+        width: 12px,
+        height: 12px,
+        fill: rgb(100%, 37.2549%, 34.1176%),
+        border: {color: rgb(0%, 0%, 0%, 12%), width: 0.5px},
+        corner-radius: 6px
+      }
+
+      minimizeLight = frame {
+        width: 12px,
+        height: 12px,
+        fill: rgb(0%, 0%, 0%, 12%),
+        corner-radius: 6px
+      }
+
+      zoomLight = frame {
+        width: 12px,
+        height: 12px,
+        fill: rgb(0%, 0%, 0%, 12%),
+        corner-radius: 6px
+      }
+    }
+
+    windowTitle = text {
+      left: 0px,
+      top: 8px,
+      width: 100%,
+      fill: colors.system.label,
+      contents: "PocketPDF Settings",
+      font-size: 13,
+      font-family: "Inter Variable",
+      font-style: "Bold",
+      align: .center
+    }
+  }
+
+  formBody = frame {
+    width: 100%,
+    height: 320px,
+    layout: {stack: {direction: .column, item-gap: 20px}},
+    padding: [12px, 20px, 20px],
+    children: [compression, output],
+
+    compression = frame : form.formSection {
+      sectionBox {
+        overrides: [
+          insert(qualityRow, after = .nil),
+          insert(sep1, after = qualityRow),
+          insert(resolutionRow, after = sep1),
+          insert(sep2, after = resolutionRow),
+          insert(jpegRow, after = sep2)
+        ]
+      }
+
+      sectionHeader {
+        contents: "Compression"
+      }
+    }
+
+    output = frame : form.formSection {
+      sectionBox {
+        overrides: [insert(saveToRow, after = .nil)]
+      }
+
+      sectionHeader {
+        contents: "Output"
+      }
+    }
+  }
+
+  qualityRow = frame : form.formRow {
+    overrides: [
+      insert(qualityPicker, after = form.formRow.rowLabel),
+      remove(form.formRow.rowValue)
+    ],
+
+    rowLabel {
+      contents: "Quality"
+    }
+  }
+
+  sep1 = frame : form.rowSeparator {}
+
+  resolutionRow = frame : form.formRow {
+    rowValue {
+      contents: "144 DPI"
+    }
+
+    rowLabel {
+      contents: "Resolution"
+    }
+  }
+
+  sep2 = frame : form.rowSeparator {}
+
+  jpegRow = frame : form.formRow {
+    rowValue {
+      contents: "75%"
+    }
+
+    rowLabel {
+      contents: "JPEG quality"
+    }
+  }
+
+  saveToRow = frame : form.formRow {
+    overrides: [
+      insert(saveToValue, after = form.formRow.rowLabel),
+      remove(form.formRow.rowValue)
+    ],
+
+    rowLabel {
+      contents: "Save to"
+    }
+  }
+
+  qualityPicker = frame : form.popUpButton {}
+
+  saveToValue = frame {
+    layout: {stack: {align-items: .center, item-gap: 8px}},
+    children: [folderName, chooseButton],
+
+    folderName = text {
+      fill: colors.system.secondaryLabel,
+      contents: "Downloads",
+      font-size: 13,
+      font-family: "Inter Variable"
+    }
+
+    chooseButton = frame : form.pushButton {}
+  }
+}

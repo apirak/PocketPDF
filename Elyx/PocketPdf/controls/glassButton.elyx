@@ -1,0 +1,100 @@
+use "resources/fonts/InterVariable.ttf"
+
+import "tokens/colors.elyx" as colors
+import "resources/assets/icons/xmark.svg" as xmarkIcon
+import "resources/assets/icons/gearshape.svg" as gearIcon
+
+// Liquid Glass circle button, controlSize .large, with a 14pt semibold SF Symbol.
+export glassIconButton = frame {
+  meta: {code: "PocketPDF/PocketPDF/ContentView.swift#ContentView.headerButton"},
+  left: 0px,
+  top: 0px,
+  width: 36px,
+  height: 36px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: colors.system.glassFill,
+  border: colors.system.glassBorder,
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 12%),
+      offset: point(0px, 1px),
+      blur-radius: 4px
+    }
+  },
+  corner-radius: 18px,
+  children: glyph,
+
+  glyph = asset {
+    width: 14px,
+    height: 14px,
+    fill: colors.system.label,
+    contents: xmarkIcon
+  }
+}
+
+export closeButton = frame : glassIconButton {
+  left: 136px,
+  top: 0px
+}
+
+export settingsButton = frame : glassIconButton {
+  left: 236px,
+  top: 0px,
+
+  glyph {
+    width: 16px,
+    height: 16px,
+    contents: gearIcon
+  }
+}
+
+// Liquid Glass capsule button with a text label.
+export glassButton = frame {
+  left: 336px,
+  top: 0px,
+  height: 28px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: colors.system.glassFill,
+  border: colors.system.glassBorder,
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 10%),
+      offset: point(0px, 1px),
+      blur-radius: 3px
+    }
+  },
+  corner-radius: 14px,
+  padding: [0px, 14px],
+  children: label,
+
+  label = text {
+    fill: colors.system.label,
+    contents: "Button",
+    font-size: 13,
+    font-family: "Inter Variable"
+  }
+}
+
+// .glassProminent: tinted with the accent color.
+export glassProminentButton = frame : glassButton {
+  left: 505px,
+  top: 0px,
+  border[0].color: rgb(100%, 100%, 100%, 35%),
+  fill[0].color: colors.system.accent,
+
+  label {
+    fill[0].color: .white,
+    font-style: "Medium"
+  }
+}
+
+// .buttonStyle(.link)
+export linkButton = text {
+  left: 605px,
+  top: 0px,
+  fill: colors.system.accent,
+  contents: "Choose PDFs…",
+  font-size: 13,
+  font-family: "Inter Variable",
+  font-style: "Regular"
+}

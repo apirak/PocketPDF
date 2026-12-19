@@ -1,0 +1,73 @@
+import "tokens/colors.elyx" as colors
+import "controls/glassButton.elyx" as buttons
+import "resources/assets/CardTunnel.svg" as tunnelArt
+
+// The main window's card: the window background at 98% over the moving
+// light tunnel, a 52pt header, and the main area below it.
+export pocketWindow = frame {
+  meta: {code: "PocketPDF/PocketPDF/ContentView.swift#ContentView.card"},
+  left: 0px,
+  top: 0px,
+  width: 380px,
+  height: 324px,
+  layout: {stack: {direction: .column}},
+  fill: colors.system.card,
+  border: {color: rgb(0%, 0%, 0%, 12%), width: 0.5px, position: .outside},
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 22%),
+      offset: point(0px, 12px),
+      blur-radius: 32px
+    }
+  },
+  corner-radius: 16px,
+  overflow: .clip,
+  children: [tunnel, header, main],
+
+  // CardBackground: a Metal shader in the app. Full strength while idle, 35% otherwise.
+  tunnel = asset {
+    meta: {code: "PocketPDF/PocketPDF/CardBackground.swift#CardBackground"},
+    left: 0px,
+    top: 0px,
+    width: 100%,
+    height: 100%,
+    ignore-stack: .true,
+    contents: tunnelArt,
+    sizing: .fill
+  }
+
+  header = frame {
+    width: 100%,
+    height: 52px,
+    children: [closeButton, title, settingsButton],
+
+    closeButton = frame : buttons.closeButton {
+      left: 10px,
+      top: 10px
+    }
+
+    title = text {
+      left: 0px,
+      top: 20px,
+      width: 100%,
+      fill: colors.system.label,
+      contents: "Pocket PDF",
+      font-size: 13,
+      font-family: "Inter Variable",
+      font-style: "Bold",
+      align: .center
+    }
+
+    settingsButton = frame : buttons.settingsButton {
+      top: 10px,
+      right: 10px
+    }
+  }
+
+  main = frame {
+    width: 100%,
+    height: 272px,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    padding: 16px
+  }
+}

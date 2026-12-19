@@ -1,0 +1,141 @@
+use "resources/fonts/InterVariable.ttf"
+
+import "tokens/colors.elyx" as colors
+import "resources/assets/icons/chevronUpDown.svg" as chevrons
+
+// A row of a grouped Form: a label on the left, its value or control on the right.
+export formRow = frame {
+  left: 0px,
+  top: 0px,
+  width: 100%,
+  height: 36px,
+  layout: {
+    stack: {
+      justify-content: .space-between,
+      align-items: .center,
+      item-gap: 8px
+    }
+  },
+  padding: [0px, 10px],
+  children: [rowLabel, rowValue],
+
+  rowLabel = text {
+    fill: colors.system.label,
+    contents: "Label",
+    font-size: 13,
+    font-family: "Inter Variable",
+    font-style: "Regular"
+  }
+
+  rowValue = text {
+    fill: colors.system.secondaryLabel,
+    contents: "Value",
+    font-size: 13,
+    font-family: "Inter Variable"
+  }
+}
+
+// A row separator inset from the section's edges.
+export rowSeparator = frame {
+  left: 233.5px,
+  top: 0px,
+  width: 100%,
+  height: 1px,
+  layout: {stack: {}},
+  padding: [0px, 10px],
+  children: line,
+
+  line = frame {
+    width: 100%,
+    height: 1px,
+    fill: colors.system.separator
+  }
+}
+
+// A Section of a .grouped Form: a bold header over a rounded box of rows.
+export formSection = frame {
+  left: 363.5px,
+  top: 0px,
+  width: 100%,
+  layout: {stack: {direction: .column, item-gap: 8px}},
+  children: [sectionHeader, sectionBox],
+
+  sectionHeader = text {
+    left: 0px,
+    fill: colors.system.label,
+    contents: "Section",
+    font-size: 13,
+    font-family: "Inter Variable",
+    font-style: "SemiBold"
+  }
+
+  sectionBox = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    fill: colors.system.formSection,
+    border: colors.system.formBorder,
+    corner-radius: 10px,
+    padding: [2px, 0px]
+  }
+}
+
+// Picker in a Form: a pop-up button with up and down chevrons.
+export popUpButton = frame {
+  left: 535.5px,
+  top: 0px,
+  height: 22px,
+  layout: {stack: {align-items: .center, item-gap: 6px}},
+  fill: .white,
+  border: {color: rgb(0%, 0%, 0%, 8%), width: 0.5px},
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 15%),
+      offset: point(0px, 0.5px),
+      blur-radius: 1.5px
+    }
+  },
+  corner-radius: 6px,
+  padding: [0px, 6px, 0px, 9px],
+  children: [popUpLabel, popUpChevrons],
+
+  popUpLabel = text {
+    fill: colors.system.label,
+    contents: "Balanced",
+    font-size: 13,
+    font-family: "Inter Variable"
+  }
+
+  popUpChevrons = asset {
+    width: 8px,
+    height: 12px,
+    fill: colors.system.label,
+    contents: chevrons
+  }
+}
+
+// A push button in a Form, such as Choose….
+export pushButton = frame {
+  left: 721.5px,
+  top: 0px,
+  height: 22px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: .white,
+  border: {color: rgb(0%, 0%, 0%, 8%), width: 0.5px},
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 15%),
+      offset: point(0px, 0.5px),
+      blur-radius: 1.5px
+    }
+  },
+  corner-radius: 6px,
+  padding: [0px, 10px],
+  children: buttonLabel,
+
+  buttonLabel = text {
+    fill: colors.system.label,
+    contents: "Choose…",
+    font-size: 13,
+    font-family: "Inter Variable"
+  }
+}

@@ -1,0 +1,22 @@
+export primary = tokens {
+  white: .white,
+  black: .black,
+  canvas: rgb(96.4646%, 96.4646%, 96.4646%)
+}
+
+// macOS 26 light-appearance system colors, approximated from AppKit.
+export system = tokens {
+  windowBackground: rgb(92.549%, 92.549%, 92.549%),
+  card: rgb(92.549%, 92.549%, 92.549%, 98%),
+  label: rgb(0%, 0%, 0%, 85%),
+  secondaryLabel: rgb(0%, 0%, 0%, 50%),
+  separator: rgb(0%, 0%, 0%, 10%),
+  accent: rgb(0%, 47.8431%, 100%),
+  teal: rgb(18.8235%, 69.0196%, 78.0392%),
+  mint: rgb(0%, 78.0392%, 74.5098%),
+  glassFill: rgb(100%, 100%, 100%, 55%),
+  glassBorder: rgb(100%, 100%, 100%, 80%),
+  formSection: rgb(100%, 100%, 100%, 70%),
+  formBorder: rgb(0%, 0%, 0%, 6%),
+  controlTrack: rgb(0%, 0%, 0%, 10%)
+}

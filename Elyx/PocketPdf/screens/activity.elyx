@@ -1,0 +1,164 @@
+use "resources/fonts/InterVariable.ttf"
+
+import "tokens/colors.elyx" as colors
+import "controls/glassButton.elyx" as buttons
+import "blocks/pocketWindow.elyx" as window
+import "blocks/resultTile.elyx" as tiles
+import "resources/assets/icons/pdfDocument.svg" as pdfIcon
+
+activity = frame : window.pocketWindow {
+  doc: "Activity — compressing file 3 of 4 (Batch.phase == .compressing). The header shows the step, the status line the file, and saved copies land in the result list. The tunnel dims to 35% and nearly stops.",
+  left: 0px,
+  top: 0px,
+
+  main {
+    overrides: [
+      insert(batchStatus, after = .nil),
+      insert(resultList, after = batchStatus),
+      insert(divider, after = resultList),
+      insert(footer, after = divider)
+    ]
+  }
+
+  tunnel {
+    opacity: 0.35
+  }
+
+  header {
+    title {
+      contents: "Compressing"
+    }
+  }
+
+  batchStatus = frame {
+    meta: {code: "PocketPDF/PocketPDF/ContentView.swift#ContentView.progress"},
+    width: 100%,
+    min-height: 58px,
+    layout: {stack: {item-gap: 8px}},
+    children: [statusIcon, statusBody],
+
+    statusIcon = asset {
+      width: 32px,
+      height: 32px,
+      contents: pdfIcon,
+      sizing: .fit
+    }
+
+    statusBody = frame {
+      width: 308px,
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      children: [statusRow, progressBar, pages],
+
+      statusRow = frame {
+        width: 100%,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        children: [currentFile, fileCount],
+
+        currentFile = text {
+          fill: colors.system.label,
+          contents: "Lecture-Notes-Week-5.pdf",
+          font-size: 13,
+          font-family: "Inter Variable",
+          font-style: "SemiBold"
+        }
+
+        fileCount = text {
+          fill: colors.system.secondaryLabel,
+          contents: "File 3 of 4",
+          font-size: 13,
+          font-family: "Inter Variable"
+        }
+      }
+
+      progressBar = frame {
+        width: 100%,
+        height: 6px,
+        fill: colors.system.controlTrack,
+        corner-radius: 3px,
+        children: progressValue,
+
+        progressValue = frame {
+          left: 0px,
+          top: 0px,
+          width: 40%,
+          height: 6px,
+          fill: colors.system.accent,
+          corner-radius: 3px
+        }
+      }
+
+      pages = text {
+        fill: colors.system.secondaryLabel,
+        contents: "12 / 30 pages",
+        font-size: 12,
+        font-family: "Inter Variable"
+      }
+    }
+  }
+
+  resultList = frame {
+    meta: {code: "PocketPDF/PocketPDF/ContentView.swift#ContentView.resultList"},
+    width: 100%,
+    height: 117px,
+    layout: {
+      grid: {
+        columns: [1fr, 1fr],
+        column-gap: 12px,
+        row-gap: 12px,
+        justify-items: .stretch
+      }
+    },
+    overflow: .scroll,
+    children: [result1, result2],
+
+    result1 = frame : tiles.resultTile {
+      width: 100%,
+
+      fileName {
+        contents: "Quarterly-Report.pdf"
+      }
+
+      sizes {
+        contents: "8.4 MB → 2.1 MB"
+      }
+    }
+
+    result2 = frame : tiles.resultTile {
+      width: 100%,
+
+      fileName {
+        contents: "Field-Trip-Form.pdf"
+      }
+
+      sizes {
+        contents: "3.2 MB → 860 KB"
+      }
+    }
+  }
+
+  divider = frame {
+    width: 100%,
+    height: 1px,
+    fill: colors.system.separator
+  }
+
+  footer = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [qualityName, cancelButton],
+
+    qualityName = text {
+      fill: colors.system.secondaryLabel,
+      contents: "Balanced",
+      font-size: 13,
+      font-family: "Inter Variable",
+      font-style: "Regular"
+    }
+
+    cancelButton = frame : buttons.glassButton {
+      label {
+        contents: "Cancel"
+      }
+    }
+  }
+}
