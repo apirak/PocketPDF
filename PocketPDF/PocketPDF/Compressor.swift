@@ -5,7 +5,8 @@ import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
 
-/// Rebuilds a PDF from one JPEG image per page, with the text PDFKit can read placed invisibly over it line by line, so the copy stays searchable.
+/// Rebuilds a PDF from one JPEG image per page, with the text PDFKit can read placed invisibly over it line by line, so the copy stays searchable
+/// unless the PDF's owner disallowed copying.
 /// Links, forms and annotations aren't kept.
 nonisolated enum Compressor {
     /// The blueprint's 16 MP limit in binary units, so a 1920 × 1080 pt slide still fits at 200 DPI.
@@ -24,9 +25,9 @@ nonisolated enum Compressor {
         defer { try? output.close() }
         let document = try open(file)
         let pageCount = document.numberOfPages
-        // Core Graphics can't read a page's text, so PDFKit opens the file a second time. Text the owner protected from copying stays out.
+        // Core Graphics can't read a page's text, so PDFKit opens the file a second time. Text the PDF's owner protected from copying stays out.
         // shortcut: PDFKit keeps each page's text layout until the document is released, tens of kilobytes a page. Reopen it every few hundred pages if long files run out of memory.
-        let text = PDFDocument(url: file).flatMap { $0.allowsCopying ? $0 : nil }
+        let text = PDFDocument(url: file).flatMap { $0.allowsCopying && $0.pageCount == pageCount ? $0 : nil }
         await progress(0, pageCount)
 
         let writer = Writer(output)
@@ -84,7 +85,8 @@ nonisolated enum Compressor {
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         // getDrawingTransform never enlarges a page, so scale points to pixels first.
         bitmap.scaleBy(x: width / box.width, y: height / box.height)
-        bitmap.concatenate(page.getDrawingTransform(.cropBox, rect: box, rotate: 0, preserveAspectRatio: true))
+        let transform = page.getDrawingTransform(.cropBox, rect: box, rotate: 0, preserveAspectRatio: true)
+        bitmap.concatenate(transform)
         bitmap.drawPDFPage(page)
 
         let jpeg = NSMutableData()
@@ -100,12 +102,12 @@ nonisolated enum Compressor {
         // shortcut: Quartz keeps every page's JPEG until the PDF closes, so memory grows by about the size of the copy. Write the PDF objects directly if copies reach hundreds of megabytes.
         pdf.beginPage(mediaBox: &box)
         pdf.draw(encoded, in: box)
-        if let text { drawInvisibleText(of: text, in: crop, to: pdf, transform: page.getDrawingTransform(.cropBox, rect: box, rotate: 0, preserveAspectRatio: true)) }
+        if let text { drawInvisibleText(of: text, in: crop, to: pdf, transform: transform) }
         pdf.endPage()
         return jpeg
     }
 
-    /// Draws each line of the page's text, stretched to the box it has in the original.
+    /// Draws each line of the page's text inside the crop box, stretched to the box it has in the original.
     private static func drawInvisibleText(of page: PDFPage, in crop: CGRect, to pdf: CGContext, transform: CGAffineTransform) {
         // shortcut: a line is one box, so a word in mid-line can be found a few points off, and sloped or vertical lines are misplaced. Place words or glyphs if highlights must be exact.
         guard let lines = page.selection(for: crop)?.selectionsByLine() else { return }
@@ -115,8 +117,6 @@ nonisolated enum Compressor {
         defer { pdf.restoreGState() }
         pdf.concatenate(transform)
         pdf.setTextDrawingMode(.invisible)
-        // Emoji are drawn as images, which the text mode doesn't hide.
-        pdf.setAlpha(0)
         for selection in lines {
             let bounds = selection.bounds(for: page)
             guard let string = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !string.isEmpty else { continue }
@@ -128,7 +128,11 @@ nonisolated enum Compressor {
             pdf.translateBy(x: bounds.minX, y: bounds.minY)
             pdf.scaleBy(x: bounds.width / width, y: bounds.height / (ascent + descent))
             pdf.textPosition = CGPoint(x: 0, y: descent)
-            CTLineDraw(line, pdf)
+            // Emoji are images, which the text mode doesn't hide and the PDF would store, so they're left out.
+            for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+                let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+                if !CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs) { CTRunDraw(run, pdf, CFRange()) }
+            }
             pdf.restoreGState()
         }
     }

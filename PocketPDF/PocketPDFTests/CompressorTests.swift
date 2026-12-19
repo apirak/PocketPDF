@@ -79,17 +79,18 @@ import XCTest
     func testTextLayerIsInvisibleAndThePageStaysOneJPEG() async throws {
         let blank = try await compress(try makePDF([Page()]))
         let plain = pixels(try XCTUnwrap(PDFDocument(url: blank)?.page(at: 0)))
-        // An emoji is an image, which invisible text mode alone doesn't hide.
-        for text in [text, "Hi 😀 there"] {
+        // An emoji is an image, which invisible text mode alone doesn't hide. It's left out of the text.
+        for (sample, words) in [(text, [text]), ("Hi 😀 there", ["Hi", "there"])] {
             var jpeg = Data()
-            let output = try await compress(try makePDF([Page(text: text)]), firstPageJPEG: { jpeg = $0 })
+            let output = try await compress(try makePDF([Page(text: sample)]), firstPageJPEG: { jpeg = $0 })
             let page = try XCTUnwrap(PDFDocument(url: output)?.page(at: 0))
-            XCTAssertEqual(page.string?.isEmpty, false, text)
-            XCTAssertEqual(imageWidth(output), 200, text)
+            for word in words { XCTAssertEqual(page.string?.contains(word), true, word) }
+            // The page's only image is the JPEG as it was encoded.
+            XCTAssertEqual(images(output), [jpeg], sample)
             // The page shows what a page holding only its JPEG shows.
             let only = try makeJPEGPage(jpeg)
-            XCTAssertTrue(pixels(page) == pixels(only), text)
-            if text == self.text { XCTAssertTrue(pixels(page) == plain) }
+            XCTAssertTrue(pixels(page) == pixels(only), sample)
+            if sample == text { XCTAssertTrue(pixels(page) == plain) }
         }
     }
 
@@ -103,7 +104,9 @@ import XCTest
         CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "Pocket")), context)
         context.endPDFPage()
         context.closePDF()
-        XCTAssertEqual(PDFDocument(url: input)?.allowsCopying, false)
+        let original = try XCTUnwrap(PDFDocument(url: input))
+        XCTAssertEqual(original.allowsCopying, false)
+        XCTAssertEqual(original.string?.contains("Pocket"), true)
 
         let output = try await compress(input)
         let copy = try XCTUnwrap(PDFDocument(url: output))
@@ -268,6 +271,22 @@ import XCTest
         context.fill(CGRect(origin: .zero, size: size))
         page.draw(with: .cropBox, to: context)
         return Array(UnsafeRawBufferPointer(start: context.data!, count: Int(size.width) * 4 * Int(size.height)))
+    }
+
+    /// The stored bytes of every image on the first page.
+    private func images(_ url: URL) -> [Data] {
+        var resources: CGPDFDictionaryRef?, objects: CGPDFDictionaryRef?
+        guard let page = CGPDFDocument(url as CFURL)?.page(at: 1), let dictionary = page.dictionary,
+              CGPDFDictionaryGetDictionary(dictionary, "Resources", &resources),
+              CGPDFDictionaryGetDictionary(resources!, "XObject", &objects) else { return [] }
+        var images: [Data] = []
+        CGPDFDictionaryApplyBlock(objects!, { _, object, _ in
+            var stream: CGPDFStreamRef?
+            var format = CGPDFDataFormat.raw
+            if CGPDFObjectGetValue(object, .stream, &stream), let data = CGPDFStreamCopyData(stream!, &format) { images.append(data as Data) }
+            return true
+        }, nil)
+        return images
     }
 
     /// The pixel width of the first page's only image, which must still be a JPEG.
