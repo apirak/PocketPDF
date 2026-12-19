@@ -1,9 +1,13 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 
-/// Rebuilds a PDF from one JPEG image per page. Text, links, forms and annotations aren't kept.
+/// Rebuilds a PDF from one JPEG image per page, with the text PDFKit can read placed invisibly over it line by line, so the copy stays searchable
+/// unless the PDF's owner disallowed copying.
+/// Links, forms and annotations aren't kept.
 nonisolated enum Compressor {
     /// The blueprint's 16 MP limit in binary units, so a 1920 × 1080 pt slide still fits at 200 DPI.
     private static let maxPixels = 16.0 * 1024 * 1024
@@ -21,6 +25,9 @@ nonisolated enum Compressor {
         defer { try? output.close() }
         let document = try open(file)
         let pageCount = document.numberOfPages
+        // Core Graphics can't read a page's text, so PDFKit opens the file a second time. Text the PDF's owner protected from copying stays out.
+        // shortcut: PDFKit keeps each page's text layout until the document is released, tens of kilobytes a page. Reopen it every few hundred pages if long files run out of memory.
+        let text = PDFDocument(url: file).flatMap { $0.allowsCopying && $0.pageCount == pageCount ? $0 : nil }
         await progress(0, pageCount)
 
         let writer = Writer(output)
@@ -34,7 +41,7 @@ nonisolated enum Compressor {
             try Task.checkCancellation()
             let jpeg = try autoreleasepool {
                 guard let page = document.page(at: number) else { throw Batch.Problem.unreadable }
-                return try appendJPEGPage(page, to: pdf, settings: settings)
+                return try appendJPEGPage(page, text: text?.page(at: number - 1), to: pdf, settings: settings)
             }
             if let error = writer.error { throw error }
             if number == 1, let firstPageJPEG { await firstPageJPEG(jpeg as Data) }
@@ -59,8 +66,10 @@ nonisolated enum Compressor {
     }
 
     /// Appends the compressed page and returns the JPEG that was embedded in it.
-    private static func appendJPEGPage(_ page: CGPDFPage, to pdf: CGContext, settings: Quality.Settings) throws -> NSMutableData {
-        let crop = page.getBoxRect(.cropBox)
+    private static func appendJPEGPage(_ page: CGPDFPage, text: PDFPage?, to pdf: CGContext, settings: Quality.Settings) throws -> NSMutableData {
+        // Viewers limit the crop box to the media box. Core Graphics reports it as the file has it.
+        let whole = page.getBoxRect(.cropBox), limited = whole.intersection(page.getBoxRect(.mediaBox))
+        let crop = limited.isEmpty ? whole : limited
         let isSideways = page.rotationAngle % 180 != 0
         var box = CGRect(x: 0, y: 0, width: isSideways ? crop.height : crop.width, height: isSideways ? crop.width : crop.height)
         let width = (box.width * settings.dpi / 72).rounded(.up)
@@ -76,7 +85,8 @@ nonisolated enum Compressor {
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         // getDrawingTransform never enlarges a page, so scale points to pixels first.
         bitmap.scaleBy(x: width / box.width, y: height / box.height)
-        bitmap.concatenate(page.getDrawingTransform(.cropBox, rect: box, rotate: 0, preserveAspectRatio: true))
+        let transform = page.getDrawingTransform(.cropBox, rect: box, rotate: 0, preserveAspectRatio: true)
+        bitmap.concatenate(transform)
         bitmap.drawPDFPage(page)
 
         let jpeg = NSMutableData()
@@ -92,8 +102,39 @@ nonisolated enum Compressor {
         // shortcut: Quartz keeps every page's JPEG until the PDF closes, so memory grows by about the size of the copy. Write the PDF objects directly if copies reach hundreds of megabytes.
         pdf.beginPage(mediaBox: &box)
         pdf.draw(encoded, in: box)
+        if let text { drawInvisibleText(of: text, in: crop, to: pdf, transform: transform) }
         pdf.endPage()
         return jpeg
+    }
+
+    /// Draws each line of the page's text inside the crop box, stretched to the box it has in the original.
+    private static func drawInvisibleText(of page: PDFPage, in crop: CGRect, to pdf: CGContext, transform: CGAffineTransform) {
+        // shortcut: a line is one box, so a word in mid-line can be found a few points off, and sloped or vertical lines are misplaced. Place words or glyphs if highlights must be exact.
+        guard let lines = page.selection(for: crop)?.selectionsByLine() else { return }
+        // Core Text substitutes another font for characters Helvetica lacks, such as Thai.
+        let font = CTFontCreateWithName("Helvetica" as CFString, 12, nil)
+        pdf.saveGState()
+        defer { pdf.restoreGState() }
+        pdf.concatenate(transform)
+        pdf.setTextDrawingMode(.invisible)
+        for selection in lines {
+            let bounds = selection.bounds(for: page)
+            guard let string = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !string.isEmpty else { continue }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [.font: font]))
+            var ascent: CGFloat = 0, descent: CGFloat = 0
+            let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            guard width > 0, ascent + descent > 0, bounds.width > 0, bounds.height > 0 else { continue }
+            pdf.saveGState()
+            pdf.translateBy(x: bounds.minX, y: bounds.minY)
+            pdf.scaleBy(x: bounds.width / width, y: bounds.height / (ascent + descent))
+            pdf.textPosition = CGPoint(x: 0, y: descent)
+            // Emoji are images, which the text mode doesn't hide and the PDF would store, so they're left out.
+            for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+                let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+                if !CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs) { CTRunDraw(run, pdf, CFRange()) }
+            }
+            pdf.restoreGState()
+        }
     }
 
     /// Sends PDF data to a file and keeps the first write error, which a URL-based PDF context would hide.
