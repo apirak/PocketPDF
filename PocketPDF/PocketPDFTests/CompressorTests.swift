@@ -46,6 +46,71 @@ import XCTest
         XCTAssertEqual(try Data(contentsOf: input), before)
     }
 
+    func testKeepsTextSearchableWhereItWas() async throws {
+        let crop = CGRect(x: 20, y: 10, width: 120, height: 70)
+        let input = try makePDF([
+            Page(text: text),
+            Page(media: CGRect(x: -20, y: 30, width: 300, height: 160), text: text + "\nบรรทัดที่สอง line two"),
+            Page(crop: crop, text: text),
+            Page(crop: crop, rotation: 90, text: text),
+            Page(rotation: 270, text: text),
+        ])
+        let output = try await compress(input, dpi: 144)
+
+        let original = try XCTUnwrap(PDFDocument(url: input)), copy = try XCTUnwrap(PDFDocument(url: output))
+        for index in 0..<original.pageCount {
+            let (a, b) = (original.page(at: index)!, copy.page(at: index)!)
+            let lines = try XCTUnwrap(a.string?.trimmingCharacters(in: .whitespacesAndNewlines))
+            XCTAssertTrue(lines.contains("น้ำผึ้ง"), "page \(index + 1)")
+            XCTAssertEqual(b.string?.trimmingCharacters(in: .whitespacesAndNewlines), lines, "page \(index + 1)")
+            // A whole line is placed as one box, so only the line's position is exact.
+            for (word, accuracy) in lines.split(separator: "\n").map({ (String($0), 1.0) }) + [("Pocket", 6), ("น้ำผึ้ง", 6)] {
+                let (expected, found) = (seen(word, on: a), seen(word, on: b))
+                XCTAssertEqual(expected.count, 1, "\(word) on original page \(index + 1)")
+                XCTAssertEqual(found.count, 1, "\(word) on page \(index + 1)")
+                guard let expected = expected.first, let found = found.first else { continue }
+                for (x, y) in [(found.minX, expected.minX), (found.minY, expected.minY), (found.maxX, expected.maxX), (found.maxY, expected.maxY)] {
+                    XCTAssertEqual(x, y, accuracy: accuracy, "\(word) on page \(index + 1)")
+                }
+            }
+        }
+    }
+
+    func testTextLayerIsInvisibleAndThePageStaysOneJPEG() async throws {
+        let blank = try await compress(try makePDF([Page()]))
+        let plain = pixels(try XCTUnwrap(PDFDocument(url: blank)?.page(at: 0)))
+        // An emoji is an image, which invisible text mode alone doesn't hide.
+        for text in [text, "Hi 😀 there"] {
+            var jpeg = Data()
+            let output = try await compress(try makePDF([Page(text: text)]), firstPageJPEG: { jpeg = $0 })
+            let page = try XCTUnwrap(PDFDocument(url: output)?.page(at: 0))
+            XCTAssertEqual(page.string?.isEmpty, false, text)
+            XCTAssertEqual(imageWidth(output), 200, text)
+            // The page shows what a page holding only its JPEG shows.
+            let only = try makeJPEGPage(jpeg)
+            XCTAssertTrue(pixels(page) == pixels(only), text)
+            if text == self.text { XCTAssertTrue(pixels(page) == plain) }
+        }
+    }
+
+    func testTextProtectedFromCopyingIsLeftOut() async throws {
+        let input = root.appendingPathComponent("protected.pdf")
+        var media = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let options = [kCGPDFContextOwnerPassword: "owner", kCGPDFContextAllowsCopying: false] as CFDictionary
+        let context = try XCTUnwrap(CGContext(input as CFURL, mediaBox: &media, options))
+        context.beginPDFPage(nil)
+        context.textPosition = CGPoint(x: 30, y: 38)
+        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "Pocket")), context)
+        context.endPDFPage()
+        context.closePDF()
+        XCTAssertEqual(PDFDocument(url: input)?.allowsCopying, false)
+
+        let output = try await compress(input)
+        let copy = try XCTUnwrap(PDFDocument(url: output))
+        XCTAssertEqual(copy.pageCount, 1)
+        XCTAssertEqual(copy.string ?? "", "")
+    }
+
     func testResolutionAndJPEGQualityControlTheImage() async throws {
         let input = try makePDF([Page()])
         let low = try await compress(input, dpi: 72, jpegQuality: 0.3)
@@ -99,13 +164,40 @@ import XCTest
         var media = CGRect(x: 0, y: 0, width: 200, height: 100)
         var crop: CGRect?
         var rotation = 0
+        var text: String?
     }
 
-    private func compress(_ input: URL, dpi: Double = 72, jpegQuality: Double = 0.75) async throws -> URL {
+    /// Thai with stacked vowels and tone marks.
+    private let text = "Pocket ที่นี่มีน้ำผึ้ง"
+
+    /// Where PDFKit finds `word` on the page as displayed, after its crop and rotation.
+    private func seen(_ word: String, on page: PDFPage) -> [CGRect] {
+        (page.document?.findString(word, withOptions: []) ?? []).filter { $0.pages.first == page }
+            .map { $0.bounds(for: page).applying(page.transform(for: .cropBox)) }
+    }
+
+    private func compress(
+        _ input: URL, dpi: Double = 72, jpegQuality: Double = 0.75, firstPageJPEG: (@MainActor (Data) -> Void)? = nil
+    ) async throws -> URL {
         let output = root.appendingPathComponent("out.pdf")
         try Data().write(to: output)
-        try await Compressor.compress(input, to: FileHandle(forWritingTo: output), settings: .init(dpi: dpi, jpegQuality: jpegQuality))
+        try await Compressor.compress(
+            input, to: FileHandle(forWritingTo: output), settings: .init(dpi: dpi, jpegQuality: jpegQuality), firstPageJPEG: firstPageJPEG
+        )
         return output
+    }
+
+    /// A 200 × 100 pt page that holds only the image.
+    private func makeJPEGPage(_ jpeg: Data) throws -> PDFPage {
+        let data = NSMutableData()
+        var media = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let context = try XCTUnwrap(CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &media, nil))
+        let image = try XCTUnwrap(CGImage(jpegDataProviderSource: CGDataProvider(data: jpeg as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
+        context.beginPDFPage(nil)
+        context.draw(image, in: media)
+        context.endPDFPage()
+        context.closePDF()
+        return try XCTUnwrap(PDFDocument(data: data as Data)?.page(at: 0))
     }
 
     private func assertProblem(_ expected: Batch.Problem, _ input: URL, dpi: Double, line: UInt = #line) async {
@@ -120,23 +212,37 @@ import XCTest
     /// Each page has a different color in each corner area, so a wrong crop or rotation shows.
     private func makePDF(_ pages: [Page]) throws -> URL {
         let url = root.appendingPathComponent("in.pdf")
-        let document = PDFDocument()
-        for (index, page) in pages.enumerated() {
-            let data = NSMutableData()
+        let data = NSMutableData()
+        let context = try XCTUnwrap(CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: nil, nil))
+        for page in pages {
             var media = page.media
-            let context = try XCTUnwrap(CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &media, nil))
-            context.beginPDFPage(nil)
+            context.beginPDFPage([kCGPDFContextMediaBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size)] as CFDictionary)
             for (column, row, color) in [(0, 0, NSColor.red), (1, 0, .green), (0, 1, .blue), (1, 1, .orange)] {
                 context.setFillColor(color.cgColor)
                 context.fill(CGRect(x: media.minX + CGFloat(column) * media.width / 2, y: media.minY + CGFloat(row) * media.height / 2,
                                     width: media.width / 3, height: media.height / 3))
             }
+            if let text = page.text {
+                // White on the white band between the squares, so the page looks the same with and without text.
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: CTFontCreateWithName("Thonburi" as CFString, 8, nil), .init(kCTForegroundColorFromContextAttributeName as String): true,
+                ]
+                context.setFillColor(.white)
+                let lines = text.split(separator: "\n")
+                for (row, line) in lines.enumerated() {
+                    context.textPosition = CGPoint(x: media.minX + 30, y: media.minY + media.height * 0.38 + CGFloat(lines.count - 1 - row) * 10)
+                    CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: String(line), attributes: attributes)), context)
+                }
+            }
             context.endPDFPage()
-            context.closePDF()
-            let copy = try XCTUnwrap(PDFDocument(data: data as Data)?.page(at: 0))
+        }
+        context.closePDF()
+        // Pages are changed in place: PDFKit garbles Thai text on pages it copies into another document.
+        let document = try XCTUnwrap(PDFDocument(data: data as Data))
+        for (index, page) in pages.enumerated() {
+            let copy = try XCTUnwrap(document.page(at: index))
             if let crop = page.crop { copy.setBounds(crop, for: .cropBox) }
             copy.rotation = page.rotation
-            document.insert(copy, at: index)
         }
         XCTAssertTrue(document.write(to: url))
         return url
